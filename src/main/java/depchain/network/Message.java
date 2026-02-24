@@ -1,0 +1,68 @@
+package depchain.network;
+
+import java.io.*;
+
+/**
+ * Base class for all system messages.
+ */
+public abstract class Message implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+    
+    private final int senderId;
+    private final long sequenceNumber;
+    private final long timestamp;
+    private final MessageType type;
+    
+    public enum MessageType {
+        CONSENSUS_PREPARE,
+        CONSENSUS_PRE_COMMIT,
+        CONSENSUS_COMMIT,
+        CONSENSUS_DECIDE,
+        CONSENSUS_NEW_VIEW,
+        HEARTBEAT,
+        ACKNOWLEDGMENT,
+        CLIENT_REQUEST,
+        CLIENT_REPLY
+    }
+    
+    public Message(int senderId, long sequenceNumber, MessageType type) {
+        this.senderId = senderId;
+        this.sequenceNumber = sequenceNumber;
+        this.timestamp = System.currentTimeMillis();
+        this.type = type;
+    }
+    
+    public int getSenderId() { return senderId; }
+    public long getSequenceNumber() { return sequenceNumber; }
+    public long getTimestamp() { return timestamp; }
+    public MessageType getType() { return type; }
+    
+    /**
+     * Serialize message to byte array for network transmission
+     */
+    public byte[] serialize() throws IOException {
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream();
+             ObjectOutputStream oos = new ObjectOutputStream(baos)) {
+            oos.writeObject(this);
+            oos.flush();
+            return baos.toByteArray();
+        }
+    }
+    
+    /**
+     * Deserialize message from byte array
+     */
+    public static Message deserialize(byte[] data) throws IOException, ClassNotFoundException {
+        try (ByteArrayInputStream bais = new ByteArrayInputStream(data);
+             ObjectInputStream ois = new ObjectInputStream(bais)) {
+            return (Message) ois.readObject();
+        }
+    }
+    
+    @Override
+    public String toString() {
+        return String.format("Message{type=%s, sender=%d, seq=%d, time=%d}",
+                type, senderId, sequenceNumber, timestamp);
+    }
+}
