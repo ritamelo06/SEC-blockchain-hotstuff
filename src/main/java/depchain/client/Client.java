@@ -1,5 +1,5 @@
 package depchain.client;
 
-public class DepChainClient {
+public class Client {
     
 }
