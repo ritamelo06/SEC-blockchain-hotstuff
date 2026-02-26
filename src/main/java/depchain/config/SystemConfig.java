@@ -55,12 +55,17 @@ public class SystemConfig {
         this.failureDetectionTimeoutMs = Integer.parseInt(props.getProperty("failureDetectionTimeoutMs"));
     }
     
+    public boolean hasSymmetricKey(Integer peerId) {
+        return symmetricKeys != null && symmetricKeys.containsKey(peerId);
+    }
+
     // Getters
     public int getLocalId() { return localProcess.getId(); }
     public ProcessId getLocalProcess() { return localProcess; }
     public Map<Integer, ProcessId> getPeers() { return peers; }
     public PrivateKey getPrivateKey() { return privateKey; }
     public Map<Integer, PublicKey> getPublicKeys() { return publicKeys; }
+    public Map<Integer, SecretKey> getSymmetricKeys() { return symmetricKeys; }
     public int getPort() { return localProcess.getPort(); }
     
     public int getRetransmitTimeoutMs() { return retransmitTimeoutMs; }

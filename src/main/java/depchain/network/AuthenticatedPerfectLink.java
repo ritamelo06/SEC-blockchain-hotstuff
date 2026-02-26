@@ -2,6 +2,8 @@ package depchain.network;
 
 import depchain.config.SystemConfig;
 import depchain.crypto.CryptoUtils;
+import depchain.crypto.diffiehellman.DHMessage;
+import depchain.crypto.diffiehellman.DHMessage.DHMessageType;
 
 import java.io.*;
 import java.net.*;
@@ -239,17 +241,18 @@ public class AuthenticatedPerfectLink {
         // set sequence number (calculated from destinationId)
         message.setSequenceNumber(getNextSequenceNumber(destination.getId()));
         
-        // Prepare packet: [data_length][data][signature_length][signature]
+        // Prepare packet: [data_length][data][hmac_length][hmac]
         byte[] data = message.serialize();
-        byte[] dataHash = CryptoUtils.hash(data);
-        byte[] signature = CryptoUtils.sign(dataHash, systemConfig.getPrivateKey());
+        byte[] hmac = CryptoUtils.generateHmac(data, systemConfig.getSymmetricKeys().get(destination.getId()));
+        // byte[] dataHash = CryptoUtils.hash(data);
+        // byte[] signature = CryptoUtils.sign(dataHash, systemConfig.getPrivateKey());
         
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (DataOutputStream dos = new DataOutputStream(baos)) {
             dos.writeInt(data.length);
             dos.write(data);
-            dos.writeInt(signature.length);
-            dos.write(signature);
+            dos.writeInt(hmac.length);
+            dos.write(hmac);
         }
         
         byte[] packetData = baos.toByteArray();
@@ -291,15 +294,16 @@ public class AuthenticatedPerfectLink {
             );
             
             byte[] data = ack.serialize();
-            byte[] dataHash = CryptoUtils.hash(data);
-            byte[] signature = CryptoUtils.sign(dataHash, systemConfig.getPrivateKey());
+            byte[] hmac = CryptoUtils.generateHmac(data, systemConfig.getSymmetricKeys().get(destinationId));
+            // byte[] dataHash = CryptoUtils.hash(data);
+            // byte[] signature = CryptoUtils.sign(dataHash, systemConfig.getPrivateKey());
             
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
             try (DataOutputStream dos = new DataOutputStream(baos)) {
                 dos.writeInt(data.length);
                 dos.write(data);
-                dos.writeInt(signature.length);
-                dos.write(signature);
+                dos.writeInt(hmac.length);
+                dos.write(hmac);
             }
             
             sendPacket(baos.toByteArray(), dest);
@@ -331,7 +335,7 @@ public class AuthenticatedPerfectLink {
     }
     
     /**
-     * Process received packet - signature verification and deduplication
+     * Process received packet - hmac verification and deduplication
      */
     public void processReceivedPacket(DatagramPacket packet) {
         try {
@@ -345,9 +349,9 @@ public class AuthenticatedPerfectLink {
             byte[] data = new byte[dataLength];
             dis.readFully(data);
             
-            int signatureLength = dis.readInt();
-            byte[] signature = new byte[signatureLength];
-            dis.readFully(signature);
+            int hmacLength = dis.readInt();
+            byte[] hmac = new byte[hmacLength];
+            dis.readFully(hmac);
             
             // Deserialize message
             Message message = Message.deserialize(data);
@@ -364,16 +368,15 @@ public class AuthenticatedPerfectLink {
                 return;
             }
             
-            // Verify signature
-            PublicKey senderPublicKey = systemConfig.getPublicKeys().get(message.getSenderId());
-            if (senderPublicKey == null) {
+            // Verify hmac
+            SecretKey symmetricKey = systemConfig.getSymmetricKeys().get(message.getSenderId());
+            if (symmetricKey == null) {
                 LOGGER.warning("Unknown sender: " + message.getSenderId());
                 return;
             }
             
-            byte[] dataHash = CryptoUtils.hash(data);
-            if (!CryptoUtils.verify(dataHash, signature, senderPublicKey)) {
-                LOGGER.warning("❌ Invalid signature from " + message.getSenderId());
+            if (!CryptoUtils.verify(data, symmetricKey, hmac)) {
+                LOGGER.warning("❌ Invalid HMAC from " + message.getSenderId());
                 return;
             }
             
@@ -594,12 +597,30 @@ public class AuthenticatedPerfectLink {
         // execute diffiehelman
 
         // tentar conectar com cada replica do system config
-        
-        // se nao der é porque ainda nao está ligada (a outra ha de ligar e establecer ligação ela própria)
-        // se conectar verificar se já tem SK gerada
-        // se nao tiver -> Diffie Helman
+        for (Integer peerId : systemConfig.getPeers().keySet()) {
+            
+            if (peerId == systemConfig.getLocalId()) continue; // skip local replica
+            
+            // se nao der é porque ainda nao está ligada (a outra ha de ligar e establecer ligação ela própria)
 
-        // guardar symmetric keys em systemconfig.symmetricKeys com um setter
+            // se conectar verificar se já tem SK gerada
+            if (systemConfig.hasSymmetricKey(peerId)) {
+                return;
+            } 
+            
+            // se nao tiver -> Diffie Helman
+            startDHWithPeer(peerId);
+            // guardar symmetric keys em systemconfig.symmetricKeys com um setter
+        }
+    }
+
+    
+    public void startDHWithPeer(Integer peerId) {
+        
+        DHMessage hello = new DHMessage(systemConfig.getLocalId(), DHMessageType.HELLO);
+        send(hello, systemConfig.getPeers().get(peerId));
+        
+        
     }
     
     /**

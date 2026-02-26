@@ -8,6 +8,7 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 import java.util.List;
 
+import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -53,6 +54,15 @@ public class CryptoUtils {
         signature.initVerify(publicKey);
         signature.update(data);
         return signature.verify(signatureBytes);
+    }
+
+    /**
+     * Verify HMAC with symmetric key
+     */
+    public static boolean verify(byte[] data, SecretKey symmetricKey, byte[] hmac) 
+            throws SignatureException, InvalidKeyException, NoSuchAlgorithmException {
+        byte[] newHmac = generateHmac(data, symmetricKey);
+        return newHmac.equals(hmac);
     }
     
     /**
@@ -179,5 +189,18 @@ public class CryptoUtils {
         PKCS8EncodedKeySpec keySpec = new PKCS8EncodedKeySpec(encoded);
         KeyFactory keyFactory = KeyFactory.getInstance("RSA");
         return keyFactory.generatePrivate(keySpec);
+    }
+
+    public static byte[] generateHmac(byte[] message, SecretKey key) 
+        throws NoSuchAlgorithmException, InvalidKeyException {
+        
+        // Get an HMAC instance (you can choose different algorithms)
+        Mac mac = Mac.getInstance("HmacSHA256");
+        
+        // Initialize with the secret key
+        mac.init(key);
+        
+        // Generate the HMAC
+        return mac.doFinal(message);
     }
 }
