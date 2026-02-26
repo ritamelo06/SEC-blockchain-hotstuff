@@ -38,17 +38,13 @@ public class SystemConfig {
             peers.put(pid, new ProcessId(pid, InetAddress.getByName(host), port));
         }
         
-        // TODO load this correctly (they are not string, just paths to the keys)
-        this.privateKey = CryptoUtils.stringToPrivateKey(
-            props.getProperty("key.private." + id)
-        );
+        // TODO test if the paths are correct
+        String keyDir = props.getProperty("keys.dir");
+        this.privateKey = CryptoUtils.readRsaPrivateKey(keyDir + props.getProperty("key.private." + String.valueOf(id)));
         
         this.publicKeys = new HashMap<>();
         for (int pid : peers.keySet()) {
-            String keyStr = props.getProperty("key.public." + pid);
-            if (keyStr != null) {
-                publicKeys.put(pid, CryptoUtils.stringToPublicKey(keyStr));
-            }
+            publicKeys.put(pid, CryptoUtils.readRsaPublicKey(keyDir + props.getProperty("key.public." + String.valueOf(pid))));
         }
         
         this.localProcess = peers.get(id);
