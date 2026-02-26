@@ -1,10 +1,12 @@
 package depchain.network;
 
+import depchain.config.SystemConfig;
 import depchain.crypto.CryptoUtils;
 
 import java.io.*;
 import java.net.*;
 import java.security.*;
+import javax.crypto.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
@@ -16,7 +18,7 @@ import java.util.logging.*;
  * - Sequence numbers for deduplication and ordering
  * - Acknowledgments for reliability
  * - Retransmission with exponential backoff
- * - Digital signatures for authentication
+ * - HMACs for authentication
  */
 public class AuthenticatedPerfectLink {
     private static final Logger LOGGER = Logger.getLogger(AuthenticatedPerfectLink.class.getName());
@@ -30,10 +32,7 @@ public class AuthenticatedPerfectLink {
     
     // Core components
     private final DatagramSocket socket;
-    private final ProcessId localProcess;
-    private final Map<Integer, ProcessId> peers;  // All known peers
-    private final PrivateKey privateKey;
-    private final Map<Integer, PublicKey> publicKeys;
+    private final SystemConfig systemConfig;
     private final MessageHandler messageHandler;
     
     // Message tracking
@@ -49,13 +48,6 @@ public class AuthenticatedPerfectLink {
     private volatile boolean running;
     private Thread receiverThread;
     private Thread processorThread;
-    
-    // Configuration
-    private final int retransmitTimeoutMs;
-    private final int maxRetransmits;
-    private final int heartbeatIntervalMs;
-    private final int failureDetectionTimeoutMs;
-    
     /**
      * Unique key for message deduplication
      */
@@ -144,29 +136,14 @@ public class AuthenticatedPerfectLink {
      * Constructor with all parameters
      */
     public AuthenticatedPerfectLink(
-            ProcessId localProcess,
-            Map<Integer, ProcessId> peers,
-            PrivateKey privateKey,
-            Map<Integer, PublicKey> publicKeys,
-            MessageHandler messageHandler,
-            int port,
-            int retransmitTimeoutMs,
-            int maxRetransmits,
-            int heartbeatIntervalMs,
-            int failureDetectionTimeoutMs) throws SocketException {
+            SystemConfig systemConfig,
+            MessageHandler messageHandler) throws SocketException {
         
-        this.localProcess = localProcess;
-        this.peers = new ConcurrentHashMap<>(peers);
-        this.privateKey = privateKey;
-        this.publicKeys = new ConcurrentHashMap<>(publicKeys);
+        this.systemConfig = systemConfig;
         this.messageHandler = messageHandler;
-        this.retransmitTimeoutMs = retransmitTimeoutMs;
-        this.maxRetransmits = maxRetransmits;
-        this.heartbeatIntervalMs = heartbeatIntervalMs;
-        this.failureDetectionTimeoutMs = failureDetectionTimeoutMs;
         
         // Initialize socket
-        this.socket = new DatagramSocket(port);
+        this.socket = new DatagramSocket(systemConfig.getPort());
         this.socket.setSoTimeout(SO_TIMEOUT_MS);
         
         // Initialize data structures
@@ -177,7 +154,7 @@ public class AuthenticatedPerfectLink {
         this.receiveQueue = new LinkedBlockingQueue<>();
         
         // Initialize sequence numbers and heartbeats for all peers
-        for (Integer peerId : peers.keySet()) {
+        for (Integer peerId : systemConfig.getPeers().keySet()) {
             nextSeqNumbers.put(peerId, new AtomicLong(0));
             lastHeartbeat.put(peerId, System.currentTimeMillis());
         }
@@ -188,8 +165,8 @@ public class AuthenticatedPerfectLink {
         this.running = true;
         
         // Start threads
-        this.receiverThread = new Thread(this::receiveLoop, "Link-Receiver-" + localProcess.getId());
-        this.processorThread = new Thread(this::processingLoop, "Link-Processor-" + localProcess.getId());
+        this.receiverThread = new Thread(this::receiveLoop, "Link-Receiver-" + systemConfig.getLocalId());
+        this.processorThread = new Thread(this::processingLoop, "Link-Processor-" + systemConfig.getLocalId());
         this.receiverThread.start();
         this.processorThread.start();
         
@@ -199,22 +176,17 @@ public class AuthenticatedPerfectLink {
         startCleanupTask();
         startFailureDetector();
         
-        LOGGER.info("✅ AuthenticatedPerfectLink initialized for " + localProcess);
+        LOGGER.info("✅ AuthenticatedPerfectLink initialized for " + String.valueOf(systemConfig.getLocalId()));
     }
     
     /**
      * Simplified constructor with defaults
      */
-    public AuthenticatedPerfectLink(
-            ProcessId localProcess,
-            Map<Integer, ProcessId> peers,
-            PrivateKey privateKey,
-            Map<Integer, PublicKey> publicKeys,
-            MessageHandler messageHandler,
-            int port) throws SocketException {
-        this(localProcess, peers, privateKey, publicKeys, messageHandler,
-             port, 1000, 3, 1000, 5000);
-    }
+    // public AuthenticatedPerfectLink(
+    //         SystemConfig systemConfig,
+    //         MessageHandler messageHandler) throws SocketException {
+    //     this(systemConfig, messageHandler, 1000, 3, 1000, 5000);
+    // }
     
     /**
      * Send message to specific peer
@@ -225,7 +197,7 @@ public class AuthenticatedPerfectLink {
             return;
         }
         
-        if (destination.getId() == localProcess.getId()) {
+        if (destination.getId() == systemConfig.getLocalProcess().getId()) {
             LOGGER.warning("Attempted to send message to self");
             return;
         }
@@ -246,8 +218,8 @@ public class AuthenticatedPerfectLink {
     public void broadcast(Message message) {
         if (!running) return;
         
-        for (ProcessId peer : peers.values()) {
-            if (peer.getId() != localProcess.getId()) {
+        for (ProcessId peer : systemConfig.getPeers().values()) {
+            if (peer.getId() != systemConfig.getLocalProcess().getId()) {
                 send(message, peer);
             }
         }
@@ -260,14 +232,17 @@ public class AuthenticatedPerfectLink {
             throws IOException, NoSuchAlgorithmException, InvalidKeyException, SignatureException {
         
         // Ensure message has correct sender and sequence number
-        if (message.getSenderId() != localProcess.getId()) {
+        if (message.getSenderId() != systemConfig.getLocalProcess().getId()) {
             throw new IllegalArgumentException("Message sender ID must match local process");
         }
+
+        // set sequence number (calculated from destinationId)
+        message.setSequenceNumber(getNextSequenceNumber(destination.getId()));
         
         // Prepare packet: [data_length][data][signature_length][signature]
         byte[] data = message.serialize();
         byte[] dataHash = CryptoUtils.hash(data);
-        byte[] signature = CryptoUtils.sign(dataHash, privateKey);
+        byte[] signature = CryptoUtils.sign(dataHash, systemConfig.getPrivateKey());
         
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (DataOutputStream dos = new DataOutputStream(baos)) {
@@ -307,17 +282,17 @@ public class AuthenticatedPerfectLink {
      */
     private void sendAck(int destinationId, long ackedSeqNum) {
         try {
-            ProcessId dest = peers.get(destinationId);
+            ProcessId dest = systemConfig.getPeers().get(destinationId);
             if (dest == null) return;
             
             long seqNum = getNextSequenceNumber(destinationId);
             AcknowledgmentMessage ack = new AcknowledgmentMessage(
-                localProcess.getId(), seqNum, ackedSeqNum
+                systemConfig.getLocalProcess().getId(), seqNum, ackedSeqNum
             );
             
             byte[] data = ack.serialize();
             byte[] dataHash = CryptoUtils.hash(data);
-            byte[] signature = CryptoUtils.sign(dataHash, privateKey);
+            byte[] signature = CryptoUtils.sign(dataHash, systemConfig.getPrivateKey());
             
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
             try (DataOutputStream dos = new DataOutputStream(baos)) {
@@ -390,7 +365,7 @@ public class AuthenticatedPerfectLink {
             }
             
             // Verify signature
-            PublicKey senderPublicKey = publicKeys.get(message.getSenderId());
+            PublicKey senderPublicKey = systemConfig.getPublicKeys().get(message.getSenderId());
             if (senderPublicKey == null) {
                 LOGGER.warning("Unknown sender: " + message.getSenderId());
                 return;
@@ -409,7 +384,7 @@ public class AuthenticatedPerfectLink {
             sendAck(message.getSenderId(), message.getSequenceNumber());
             
             // Find sender process
-            ProcessId sender = peers.get(message.getSenderId());
+            ProcessId sender = systemConfig.getPeers().get(message.getSenderId());
             if (sender == null) {
                 LOGGER.warning("No ProcessId found for sender " + message.getSenderId());
                 return;
@@ -473,7 +448,7 @@ public class AuthenticatedPerfectLink {
             } catch (Exception e) {
                 LOGGER.log(Level.WARNING, "Error in retransmission checker", e);
             }
-        }, retransmitTimeoutMs, retransmitTimeoutMs / 2, TimeUnit.MILLISECONDS);
+        }, systemConfig.getRetransmitTimeoutMs(), systemConfig.getRetransmitTimeoutMs() / 2, TimeUnit.MILLISECONDS);
     }
     
     /**
@@ -491,7 +466,7 @@ public class AuthenticatedPerfectLink {
                 continue;
             }
             
-            if (pending.shouldRetransmit(retransmitTimeoutMs, maxRetransmits)) {
+            if (pending.shouldRetransmit(systemConfig.getRetransmitTimeoutMs(), systemConfig.getMaxRetransmits())) {
                 try {
                     sendPacket(pending.signedData, pending.destination);
                     pending.markSent();
@@ -505,7 +480,7 @@ public class AuthenticatedPerfectLink {
             }
             
             // Check if expired (give up)
-            if (pending.retryCount >= maxRetransmits) {
+            if (pending.retryCount >= systemConfig.getMaxRetransmits()) {
                 LOGGER.warning("❌ Max retransmits reached for seq=" + entry.getKey() + 
                               " to " + pending.destination.getId());
                 notifySendFailure(pending.message, pending.destination, "Max retransmits exceeded");
@@ -529,7 +504,7 @@ public class AuthenticatedPerfectLink {
             } catch (Exception e) {
                 LOGGER.log(Level.WARNING, "Error sending heartbeat", e);
             }
-        }, heartbeatIntervalMs, heartbeatIntervalMs, TimeUnit.MILLISECONDS);
+        }, systemConfig.getHeartbeatIntervalMs(), systemConfig.getHeartbeatIntervalMs(), TimeUnit.MILLISECONDS);
     }
     
     /**
@@ -539,10 +514,10 @@ public class AuthenticatedPerfectLink {
         if (!running) return;
         
         try {
-            long seqNum = getNextSequenceNumber(localProcess.getId());
+            long seqNum = getNextSequenceNumber(systemConfig.getLocalProcess().getId());
             
             // Simple heartbeat message (can be extended)
-            Message heartbeat = new Message(localProcess.getId(), seqNum, Message.MessageType.HEARTBEAT) {
+            Message heartbeat = new Message(systemConfig.getLocalProcess().getId(), seqNum, Message.MessageType.HEARTBEAT) {
                 private static final long serialVersionUID = 1L;
             };
             
@@ -563,7 +538,7 @@ public class AuthenticatedPerfectLink {
             } catch (Exception e) {
                 LOGGER.log(Level.WARNING, "Error in failure detector", e);
             }
-        }, failureDetectionTimeoutMs, failureDetectionTimeoutMs / 2, TimeUnit.MILLISECONDS);
+        }, systemConfig.getFailureDetectionTimeoutMs(), systemConfig.getFailureDetectionTimeoutMs() / 2, TimeUnit.MILLISECONDS);
     }
     
     /**
@@ -576,7 +551,7 @@ public class AuthenticatedPerfectLink {
             int peerId = entry.getKey();
             long lastSeen = entry.getValue();
             
-            if (now - lastSeen > failureDetectionTimeoutMs) {
+            if (now - lastSeen > systemConfig.getFailureDetectionTimeoutMs()) {
                 LOGGER.warning("⚠️ Peer " + peerId + " suspected faulty (last seen " + 
                               (now - lastSeen) + "ms ago)");
                 
@@ -614,6 +589,18 @@ public class AuthenticatedPerfectLink {
                 .forEach(entry -> deliveredMessages.remove(entry.getKey()));
         }
     }
+
+    public void diffieHellman() {
+        // execute diffiehelman
+
+        // tentar conectar com cada replica do system config
+        
+        // se nao der é porque ainda nao está ligada (a outra ha de ligar e establecer ligação ela própria)
+        // se conectar verificar se já tem SK gerada
+        // se nao tiver -> Diffie Helman
+
+        // guardar symmetric keys em systemconfig.symmetricKeys com um setter
+    }
     
     /**
      * Get next sequence number for a destination
@@ -639,7 +626,7 @@ public class AuthenticatedPerfectLink {
      */
     public boolean isPeerAlive(int peerId) {
         Long last = lastHeartbeat.get(peerId);
-        return last != null && (System.currentTimeMillis() - last) < failureDetectionTimeoutMs;
+        return last != null && (System.currentTimeMillis() - last) < systemConfig.getFailureDetectionTimeoutMs();
     }
     
     /**
@@ -650,7 +637,7 @@ public class AuthenticatedPerfectLink {
         long now = System.currentTimeMillis();
         
         for (Map.Entry<Integer, Long> entry : lastHeartbeat.entrySet()) {
-            if (now - entry.getValue() < failureDetectionTimeoutMs) {
+            if (now - entry.getValue() < systemConfig.getFailureDetectionTimeoutMs()) {
                 alive.add(entry.getKey());
             }
         }
@@ -662,7 +649,7 @@ public class AuthenticatedPerfectLink {
      * Close the link
      */
     public void close() {
-        LOGGER.info("Closing AuthenticatedPerfectLink for " + localProcess);
+        LOGGER.info("Closing AuthenticatedPerfectLink for " + systemConfig.getLocalProcess());
         running = false;
         
         // Interrupt threads
@@ -692,7 +679,7 @@ public class AuthenticatedPerfectLink {
     }
     
     // Getters
-    public ProcessId getLocalProcess() { return localProcess; }
-    public Map<Integer, ProcessId> getPeers() { return Collections.unmodifiableMap(peers); }
+    public ProcessId getLocalProcess() { return systemConfig.getLocalProcess(); }
+    public Map<Integer, ProcessId> getPeers() { return Collections.unmodifiableMap(systemConfig.getPeers()); }
     public boolean isRunning() { return running; }
 }
