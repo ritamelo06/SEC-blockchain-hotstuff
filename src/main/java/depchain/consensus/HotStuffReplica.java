@@ -38,7 +38,7 @@ public class HotStuffReplica {
 
     private ScheduledExecutorService scheduler;
     private ScheduledFuture<?> viewTimer;
-    private Map<MessageType, List<Message>> messageBuffer; // Buffer for incoming messages by type
+    private final List<NewViewMessage> newViewMessagesBuffer = new ArrayList<>();
     private BlockchainService blockchain; // For Step 6
     
     public HotStuffReplica(int replicaId) {
@@ -86,10 +86,9 @@ public class HotStuffReplica {
 
         // for curView ← 1, 2, 3, . . . do
         while (true) {
-            setLeaderForView(currentView);
+            setLeaderForView(currentView); // TODO: review to ensure this is correct!
             if (isLeader(systemConfig.getLocalProcess())) {
                 startLeader();
-                this.messageBuffer.clear();
             }
             else
                 startReplica();
@@ -131,9 +130,11 @@ public class HotStuffReplica {
     }
     
     private void startLeader() {
-        this.messageBuffer.put(MessageType.CONSENSUS_NEW_VIEW, new ArrayList<>());
+        int n = systemConfig.getPeers().size();
+        int f = 0; // TODO: This value needs to be otained from systemConfig also!
+
         // wait for (n − f) new-view messages: M ← {m | matchingMsg(m, new-view, curView − 1)}
-        waitMessages(MessageType.CONSENSUS_NEW_VIEW);
+        waitNewViewMessages(n-f);
 
         // select highQC and extend new proposal
         QuorumCertificate highQC = getHighQC();
@@ -175,8 +176,17 @@ public class HotStuffReplica {
 
     }
 
-    private void waitMessages(MessageType type) {
-        
+    private void waitNewViewMessages(int required) {
+        synchronized (newViewMessagesBuffer) {
+            while (newViewMessagesBuffer.size() < required) {
+                try {
+                    newViewMessagesBuffer.wait();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
     }
 
     private void createLeaf(QuorumCertificate highQC) {
@@ -227,8 +237,10 @@ public class HotStuffReplica {
     }
     
     private void handleNewView(NewViewMessage msg, ProcessId sender) {
-        this.messageBuffer.putIfAbsent(MessageType.CONSENSUS_NEW_VIEW, new ArrayList<>());
-        this.messageBuffer.get(MessageType.CONSENSUS_NEW_VIEW).add(msg);
+        synchronized (newViewMessagesBuffer) {
+            newViewMessagesBuffer.add(msg);
+            newViewMessagesBuffer.notifyAll();
+        }
     }
 
     private void waitForMessageWithTimeout(MessageType type) {}
@@ -298,8 +310,7 @@ public class HotStuffReplica {
      * Get highest QC from replicas for new view
      */
     private QuorumCertificate getHighQC() {
-        // Ask replicas for their highest QC
-        // Return the highest (by view number)
+        
     }
     
     // ==================== VOTE COLLECTION ====================
@@ -352,9 +363,6 @@ public class HotStuffReplica {
     
     // ==================== UTILITY METHODS ====================
     
-    /**
-     * Check if sender is current leader
-     */
     private boolean isLeader(ProcessId sender) {
         return sender.equals(currentLeader);
     }
