@@ -23,7 +23,8 @@ public abstract class Message implements Serializable {
         HEARTBEAT,
         ACKNOWLEDGMENT,
         CLIENT_REQUEST,
-        CLIENT_REPLY
+        CLIENT_REPLY,
+        DH_KEY_EXCHANGE
     }
     
     public Message(int senderId, long sequenceNumber, MessageType type) {
