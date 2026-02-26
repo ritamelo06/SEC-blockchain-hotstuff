@@ -36,6 +36,10 @@ public class AuthenticatedPerfectLink {
     private final DatagramSocket socket;
     private final SystemConfig systemConfig;
     private final MessageHandler messageHandler;
+
+    // DH
+    private final Map<Integer, DHState> dhStates;
+    private static final int DH_TIMEOUT_MS = 10000; // properties ?
     
     // Message tracking
     private final Map<Integer, AtomicLong> nextSeqNumbers;  // Per destination
@@ -614,14 +618,23 @@ public class AuthenticatedPerfectLink {
         }
     }
 
-    
+    /**
+     * Start DH with specific peer 
+     */
     public void startDHWithPeer(Integer peerId) {
         
         DHMessage hello = new DHMessage(systemConfig.getLocalId(), DHMessageType.HELLO);
         send(hello, systemConfig.getPeers().get(peerId));
-        
-        
+        // update state / hello sent
     }
+
+    /**
+     * Handle incoming DH messages 
+     */
+    public void handleDHMessages() {
+
+    }
+
     
     /**
      * Get next sequence number for a destination
