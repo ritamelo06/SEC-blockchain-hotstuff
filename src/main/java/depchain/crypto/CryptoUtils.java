@@ -1,9 +1,15 @@
 package depchain.crypto;
 
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.security.*;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
+import java.util.List;
+
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Utility class for all cryptographic operations.
@@ -103,5 +109,75 @@ public class CryptoUtils {
             hash = hash * 31 + (b & 0xFF);
         }
         return hash;
+    }
+
+    private static byte[] readFile(String path) throws Exception {
+        String keyContent = new String(Files.readAllBytes(Paths.get(path)));
+
+        // 1. Strip the headers and footers
+        String privateKeyPEM = keyContent
+                .replace("-----BEGIN PRIVATE KEY-----", "")
+                .replace("-----END PRIVATE KEY-----", "")
+                .replaceAll("\\s", ""); // Remove newlines and spaces
+
+        // 2. Decode Base64 to get the binary DER
+        return Base64.getDecoder().decode(privateKeyPEM);
+    }
+
+    /**
+     * Loads an AES secret key from a raw binary file.
+     */
+    public static SecretKey readAesSecretKey(String secretKeyPath) throws Exception {
+        byte[] encoded = readFile(secretKeyPath);
+        return new SecretKeySpec(encoded, "AES");
+    }
+
+    /**
+     * Loads an RSA public key encoded in X.509 format.
+     */
+    public static PublicKey readRsaPublicKey(String publicKeyPath) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        List<String> lines = Files.readAllLines(Paths.get(publicKeyPath));
+
+        for (String line : lines) {
+            // Skip lines that look like headers or footers
+            if (line.contains("BEGIN") || line.contains("END")) {
+                continue;
+            }
+            sb.append(line);
+        }
+
+        // Clean up any remaining whitespace/newlines
+        String publicKeyPEM = sb.toString().replaceAll("\\s", "");
+
+        byte[] encoded = Base64.getDecoder().decode(publicKeyPEM);
+        X509EncodedKeySpec keySpec = new X509EncodedKeySpec(encoded);
+        KeyFactory keyFactory = KeyFactory.getInstance("RSA");
+        return keyFactory.generatePublic(keySpec);
+    }
+
+
+    /**
+     * Loads an RSA private key encoded in PKCS#8 format.
+     */
+    public static PrivateKey readRsaPrivateKey(String privateKeyPath) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        List<String> lines = Files.readAllLines(Paths.get(privateKeyPath));
+
+        for (String line : lines) {
+            // Skip lines that look like headers or footers
+            if (line.contains("BEGIN") || line.contains("END")) {
+                continue;
+            }
+            sb.append(line);
+        }
+
+        // Clean up any remaining whitespace/newlines
+        String privateKeyPEM = sb.toString().replaceAll("\\s", "");
+
+        byte[] encoded = Base64.getDecoder().decode(privateKeyPEM);
+        PKCS8EncodedKeySpec keySpec = new PKCS8EncodedKeySpec(encoded);
+        KeyFactory keyFactory = KeyFactory.getInstance("RSA");
+        return keyFactory.generatePrivate(keySpec);
     }
 }
