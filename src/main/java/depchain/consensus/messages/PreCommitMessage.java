@@ -1,15 +1,13 @@
 package depchain.consensus.messages;
 
-import depchain.network.Message;
-
 /**
  * Message type for Prepare step
  */
-public class PreCommitMessage extends Message {
+public class PreCommitMessage extends ConsensusMessage {
     private static final long serialVersionUID = 1L;
     
-    public PreCommitMessage(int senderId) {
-        super(senderId, MessageType.CONSENSUS_PRE_COMMIT);
+    public PreCommitMessage(int senderId, long viewNumber) {
+        super(senderId, viewNumber, MessageType.CONSENSUS_PRE_COMMIT);
     }
     
     @Override

@@ -1,25 +1,21 @@
 package depchain.consensus.messages;
 
 import depchain.consensus.QuorumCertificate;
-import depchain.network.Message;
 
 /**
  * Message type for Prepare step
  */
-public class NewViewMessage extends Message {
+public class NewViewMessage extends ConsensusMessage {
     private static final long serialVersionUID = 1L;
 
-    private final long viewNumber;
     private final QuorumCertificate prepareQC;
     
     public NewViewMessage(int senderId, long viewNumber, QuorumCertificate prepareQC) {
 
-        super(senderId, MessageType.CONSENSUS_NEW_VIEW);
-        this.viewNumber = viewNumber;
+        super(senderId, viewNumber, MessageType.CONSENSUS_NEW_VIEW);
         this.prepareQC = prepareQC;
     }
 
-    public long getViewNumber() { return this.viewNumber; }
     public QuorumCertificate getQuorumCertificate() { return this.prepareQC; }
     
     @Override

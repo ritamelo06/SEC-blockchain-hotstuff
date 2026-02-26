@@ -140,7 +140,7 @@ public class HotStuffReplica {
         createLeaf(highQC);
 
         // create and send prepare message to replicas
-        PrepareMessage prepareMessage = new PrepareMessage(systemConfig.getLocalProcess().getId());
+        PrepareMessage prepareMessage = new PrepareMessage(systemConfig.getLocalProcess().getId(), currentView);
         broadcast(prepareMessage);
 
         // wait for prepare votes from replicas
@@ -150,7 +150,7 @@ public class HotStuffReplica {
         // ?
 
         // create and broadcast pre commit messages to replicas
-        PreCommitMessage preCommitMessage = new PreCommitMessage(systemConfig.getLocalProcess().getId());
+        PreCommitMessage preCommitMessage = new PreCommitMessage(systemConfig.getLocalProcess().getId(), currentView);
         broadcast(preCommitMessage);
         
         // wait for pre commit votes from replicas
@@ -160,7 +160,7 @@ public class HotStuffReplica {
         // ?
 
         // create and broadcast commit messages to replicas
-        CommitMessage commitMessage = new CommitMessage(systemConfig.getLocalProcess().getId());
+        CommitMessage commitMessage = new CommitMessage(systemConfig.getLocalProcess().getId(), currentView);
         broadcast(commitMessage);
 
         // wait for commit votes from replicas
@@ -170,7 +170,7 @@ public class HotStuffReplica {
         // ?
 
         // create and broadcast commit messages to replicas
-        DecideMessage decideMessage = new DecideMessage(systemConfig.getLocalProcess().getId());
+        DecideMessage decideMessage = new DecideMessage(systemConfig.getLocalProcess().getId(), currentView);
         broadcast(decideMessage);
 
     }
@@ -197,14 +197,14 @@ public class HotStuffReplica {
         boolean vote = blockchain.safeNode();
 
         // send prepare vote to leader
-        PrepareMessage prepareMessage = new PrepareMessage(systemConfig.getLocalProcess().getId());
+        PrepareMessage prepareMessage = new PrepareMessage(systemConfig.getLocalProcess().getId(), currentView);
         link.send(prepareMessage, currentLeader);
 
         // wait for precommit message from leader
         waitForMessageWithTimeout(MessageType.CONSENSUS_PRE_COMMIT);
 
         // send precommit vote to leader
-        PreCommitMessage precommitMessage = new PreCommitMessage(systemConfig.getLocalProcess().getId());
+        PreCommitMessage precommitMessage = new PreCommitMessage(systemConfig.getLocalProcess().getId(), currentView);
         link.send(precommitMessage, currentLeader);
 
         // wait for commit message from leader
@@ -214,14 +214,14 @@ public class HotStuffReplica {
         blockchain.setLockQC();
 
         // send commit vote to leader
-        CommitMessage commitMessage = new CommitMessage(systemConfig.getLocalProcess().getId());
+        CommitMessage commitMessage = new CommitMessage(systemConfig.getLocalProcess().getId(), currentView);
         link.send(commitMessage, currentLeader);
 
         // wait for decide message from leader
         waitForMessageWithTimeout(MessageType.CONSENSUS_DECIDE);
 
         // send decide vote to leader
-        DecideMessage decideMessage = new DecideMessage(systemConfig.getLocalProcess().getId());
+        DecideMessage decideMessage = new DecideMessage(systemConfig.getLocalProcess().getId(), currentView);
         link.send(decideMessage, currentLeader);
 
     }
