@@ -10,7 +10,7 @@ public abstract class Message implements Serializable {
     private static final long serialVersionUID = 1L;
     
     private final int senderId;
-    private final long sequenceNumber;
+    private long sequenceNumber;
     private final long timestamp;
     private final MessageType type;
     
@@ -32,9 +32,16 @@ public abstract class Message implements Serializable {
         this.timestamp = System.currentTimeMillis();
         this.type = type;
     }
+
+    public Message(int senderId, MessageType type) {
+        this.senderId = senderId;
+        this.timestamp = System.currentTimeMillis();
+        this.type = type;
+    }
     
     public int getSenderId() { return senderId; }
     public long getSequenceNumber() { return sequenceNumber; }
+    public void setSequenceNumber(long sequenceNumber) { this.sequenceNumber = sequenceNumber; }
     public long getTimestamp() { return timestamp; }
     public MessageType getType() { return type; }
     

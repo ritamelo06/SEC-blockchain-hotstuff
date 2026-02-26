@@ -12,9 +12,9 @@ public class NewViewMessage extends Message {
     private final long viewNumber;
     private final QuorumCertificate prepareQC;
     
-    public NewViewMessage(int senderId, long sequenceNumber, long viewNumber, QuorumCertificate prepareQC) {
+    public NewViewMessage(int senderId, long viewNumber, QuorumCertificate prepareQC) {
 
-        super(senderId, sequenceNumber, MessageType.CONSENSUS_NEW_VIEW);
+        super(senderId, MessageType.CONSENSUS_NEW_VIEW);
         this.viewNumber = viewNumber;
         this.prepareQC = prepareQC;
     }

@@ -8,8 +8,8 @@ import depchain.network.Message;
 public class DecideMessage extends Message {
     private static final long serialVersionUID = 1L;
     
-    public DecideMessage(int senderId, long sequenceNumber) {
-        super(senderId, sequenceNumber, MessageType.CONSENSUS_DECIDE);
+    public DecideMessage(int senderId) {
+        super(senderId, MessageType.CONSENSUS_DECIDE);
     }
     
     @Override

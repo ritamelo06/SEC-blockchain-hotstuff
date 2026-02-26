@@ -8,8 +8,8 @@ import depchain.network.Message;
 public class PrepareMessage extends Message {
     private static final long serialVersionUID = 1L;
     
-    public PrepareMessage(int senderId, long sequenceNumber) {
-        super(senderId, sequenceNumber, MessageType.CONSENSUS_PREPARE);
+    public PrepareMessage(int senderId) {
+        super(senderId, MessageType.CONSENSUS_PREPARE);
     }
     
     @Override
