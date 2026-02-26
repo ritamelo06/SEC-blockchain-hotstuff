@@ -8,7 +8,7 @@ import depchain.network.Message;
 public class PreCommitMessage extends Message {
     private static final long serialVersionUID = 1L;
     
-    public PreCommitMessage(int senderId, long sequenceNumber, long ackedSequenceNumber) {
+    public PreCommitMessage(int senderId, long sequenceNumber) {
         super(senderId, sequenceNumber, MessageType.CONSENSUS_PRE_COMMIT);
     }
     

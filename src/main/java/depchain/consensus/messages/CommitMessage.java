@@ -8,7 +8,7 @@ import depchain.network.Message;
 public class CommitMessage extends Message {
     private static final long serialVersionUID = 1L;
     
-    public CommitMessage(int senderId, long sequenceNumber, long ackedSequenceNumber) {
+    public CommitMessage(int senderId, long sequenceNumber) {
         super(senderId, sequenceNumber, MessageType.CONSENSUS_COMMIT);
     }
     
