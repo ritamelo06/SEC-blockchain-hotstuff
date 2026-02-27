@@ -1,6 +1,11 @@
 package depchain.network;
 
-import java.io.*;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
 
 /**
  * Base class for all system messages.
@@ -20,6 +25,9 @@ public abstract class Message implements Serializable {
         CONSENSUS_COMMIT,
         CONSENSUS_DECIDE,
         CONSENSUS_NEW_VIEW,
+        CONSENSUS_VOTE_PREPARE,
+        CONSENSUS_VOTE_PRE_COMMIT,
+        CONSENSUS_VOTE_COMMIT,
         HEARTBEAT,
         ACKNOWLEDGMENT,
         CLIENT_REQUEST,

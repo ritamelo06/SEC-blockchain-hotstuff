@@ -1,15 +1,22 @@
 package depchain.consensus.messages;
 
+import depchain.consensus.QuorumCertificate;
+
 /**
  * Message type for Prepare step
  */
 public class PreCommitMessage extends ConsensusMessage {
     private static final long serialVersionUID = 1L;
     
-    public PreCommitMessage(int senderId, long viewNumber) {
+    private final QuorumCertificate prepareQC;
+
+    public PreCommitMessage(int senderId, long viewNumber, QuorumCertificate prepareQC) {
         super(senderId, viewNumber, MessageType.CONSENSUS_PRE_COMMIT);
+        this.prepareQC = prepareQC;
     }
     
+    public QuorumCertificate getPrepareQC() { return prepareQC; }
+
     @Override
     public String toString() {
         return String.format("CONSENSUS_PRE_COMMIT{sender=%d, msgSeq=%d}",

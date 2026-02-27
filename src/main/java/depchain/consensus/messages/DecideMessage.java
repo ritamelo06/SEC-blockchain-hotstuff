@@ -1,6 +1,6 @@
 package depchain.consensus.messages;
 
-import depchain.network.Message;
+import depchain.consensus.QuorumCertificate;
 
 /**
  * Message type for Prepare step
@@ -8,10 +8,15 @@ import depchain.network.Message;
 public class DecideMessage extends ConsensusMessage {
     private static final long serialVersionUID = 1L;
     
-    public DecideMessage(int senderId, long viewNumber) {
+    private final QuorumCertificate commitQC;
+
+    public DecideMessage(int senderId, long viewNumber, QuorumCertificate commitQC) {
         super(senderId, viewNumber, MessageType.CONSENSUS_DECIDE);
+        this.commitQC = commitQC;
     }
     
+    public QuorumCertificate getCommitQC() { return commitQC; }
+
     @Override
     public String toString() {
         return String.format("CONSENSUS_DECIDE{sender=%d, msgSeq=%d}",

@@ -1,5 +1,53 @@
 package depchain.blockchain;
 
-public class Block {
-    
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+
+/**
+ * A HotStuff tree node ("block").
+ *
+ * Each block extends a parent block and carries:
+ *   - the client command (payload) being proposed
+ *   - a reference to the parent block's hash
+ *   - the view number in which it was proposed
+ */
+public class Block implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    private final byte[] parentHash;
+    private final byte[] command;
+    private final long viewNumber;
+    private byte[] hash;
+
+    public Block(byte[] parentHash, byte[] command, long viewNumber) {
+        this.parentHash = parentHash;
+        this.command    = command;
+        this.viewNumber = viewNumber;
+    }
+
+    public byte[] getParentHash() { return parentHash; }
+    public byte[] getCommand()    { return command; }
+    public long   getViewNumber() { return viewNumber; }
+
+    public byte[] getHash() {
+        if (hash != null) return hash;
+        try {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            ObjectOutputStream oos = new ObjectOutputStream(baos);
+            oos.writeLong(viewNumber);
+            oos.writeObject(parentHash);
+            oos.writeObject(command);
+            oos.flush();
+            hash = MessageDigest.getInstance("SHA-256").digest(baos.toByteArray());
+        } catch (NoSuchAlgorithmException | IOException e) {
+            throw new RuntimeException("Failed to hash block", e);
+        }
+        return hash;
+    }
 }
+

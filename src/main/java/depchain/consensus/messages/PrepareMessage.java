@@ -2,7 +2,6 @@ package depchain.consensus.messages;
 
 import depchain.blockchain.Block;
 import depchain.consensus.QuorumCertificate;
-import depchain.network.Message;
 
 /**
  * Message type for Prepare step
@@ -10,12 +9,18 @@ import depchain.network.Message;
 public class PrepareMessage extends ConsensusMessage {
     private static final long serialVersionUID = 1L;
 
-    Block proposal;
-    QuorumCertificate highQC;
+    private final Block proposal;
+    private final QuorumCertificate highQC;
     
-    public PrepareMessage(int senderId, long viewNumber) {
+    public PrepareMessage(int senderId, long viewNumber, Block proposal, QuorumCertificate highQC) {
         super(senderId, viewNumber, MessageType.CONSENSUS_PREPARE);
+        this.proposal = proposal;
+        this.highQC = highQC;
     }
+
+    public Block getProposal() { return proposal; }
+
+    public QuorumCertificate getHighQC() { return highQC; }
 
     @Override
     public String toString() {
