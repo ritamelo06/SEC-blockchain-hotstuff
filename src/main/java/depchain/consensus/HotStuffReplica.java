@@ -2,7 +2,7 @@ package depchain.consensus;
 
 import depchain.consensus.messages.*;
 import depchain.blockchain.*;
-import depchain.diffiehelman.*;
+import depchain.crypto.diffiehellman.*;
 import depchain.config.SystemConfig;
 import depchain.network.*;
 import depchain.network.Message.MessageType;

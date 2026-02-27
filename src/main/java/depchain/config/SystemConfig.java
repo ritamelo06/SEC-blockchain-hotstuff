@@ -7,6 +7,7 @@ import java.io.*;
 import java.net.InetAddress;
 import java.security.*;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 import javax.crypto.SecretKey;
 
@@ -22,6 +23,7 @@ public class SystemConfig {
     private final int maxRetransmits;
     private final int heartbeatIntervalMs;
     private final int failureDetectionTimeoutMs;
+    private final int dhTimeoutMs;
 
     public SystemConfig(int id) throws Exception {
 
@@ -53,6 +55,7 @@ public class SystemConfig {
         this.maxRetransmits = Integer.parseInt(props.getProperty("maxRetransmits"));
         this.heartbeatIntervalMs = Integer.parseInt(props.getProperty("heartbeatIntervalMs"));
         this.failureDetectionTimeoutMs = Integer.parseInt(props.getProperty("failureDetectionTimeoutMs"));
+        this.dhTimeoutMs = Integer.parseInt(props.getProperty("dhTimeoutMs"));
     }
     
     public boolean hasSymmetricKey(Integer peerId) {
@@ -72,10 +75,17 @@ public class SystemConfig {
     public int getMaxRetransmits() { return maxRetransmits; }
     public int getHeartbeatIntervalMs() { return heartbeatIntervalMs; }
     public int getFailureDetectionTimeoutMs() { return failureDetectionTimeoutMs; }
+    public int getDhTimeoutMs() { return dhTimeoutMs; }
 
     // Setters
     public void setSymmetricKeys(Map<Integer, SecretKey> symmetricKeys) {
         this.symmetricKeys = symmetricKeys;
     }
 
+    public void setSymmetricKey(int peerId, SecretKey key) {
+        if (this.symmetricKeys == null) {
+            this.symmetricKeys = new ConcurrentHashMap<>();
+        }
+        this.symmetricKeys.put(peerId, key);
+    }
 }

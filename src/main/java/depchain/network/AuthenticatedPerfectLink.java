@@ -2,8 +2,8 @@ package depchain.network;
 
 import depchain.config.SystemConfig;
 import depchain.crypto.CryptoUtils;
+import depchain.crypto.diffiehellman.DHManager;
 import depchain.crypto.diffiehellman.DHMessage;
-import depchain.crypto.diffiehellman.DHMessage.DHMessageType;
 
 import java.io.*;
 import java.net.*;
@@ -37,9 +37,8 @@ public class AuthenticatedPerfectLink {
     private final SystemConfig systemConfig;
     private final MessageHandler messageHandler;
 
-    // DH
-    private final Map<Integer, DHState> dhStates;
-    private static final int DH_TIMEOUT_MS = 10000; // properties ?
+    // Diffie-Hellman
+    private final DHManager dhManager;
     
     // Message tracking
     private final Map<Integer, AtomicLong> nextSeqNumbers;  // Per destination
@@ -169,6 +168,9 @@ public class AuthenticatedPerfectLink {
         this.executor = Executors.newCachedThreadPool();
         this.scheduler = Executors.newScheduledThreadPool(2);
         this.running = true;
+
+        // Initialize Diffie-Hellman Manager
+        this.dhManager = new DHManager(systemConfig, this);
         
         // Start threads
         this.receiverThread = new Thread(this::receiveLoop, "Link-Receiver-" + systemConfig.getLocalId());
@@ -244,19 +246,33 @@ public class AuthenticatedPerfectLink {
 
         // set sequence number (calculated from destinationId)
         message.setSequenceNumber(getNextSequenceNumber(destination.getId()));
+
+        SecretKey sharedKey = systemConfig.getSymmetricKeys().get(destination.getId());
         
         // Prepare packet: [data_length][data][hmac_length][hmac]
         byte[] data = message.serialize();
-        byte[] hmac = CryptoUtils.generateHmac(data, systemConfig.getSymmetricKeys().get(destination.getId()));
-        // byte[] dataHash = CryptoUtils.hash(data);
-        // byte[] signature = CryptoUtils.sign(dataHash, systemConfig.getPrivateKey());
-        
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (DataOutputStream dos = new DataOutputStream(baos)) {
             dos.writeInt(data.length);
             dos.write(data);
-            dos.writeInt(hmac.length);
-            dos.write(hmac);
+            
+            if (message instanceof DHMessage) {
+                // DH messages dont have HMAC
+                dos.writeInt(0);  // HMAC length = 0
+            } else {
+                // Normal messages need symmetric key
+                if (sharedKey == null) {
+                    LOGGER.warning("Cannot send " + message.getType() + " to " + destination.getId() + 
+                                ": no symmetric key (DH not completed)");
+                    throw new IllegalStateException("No symmetric key for peer " + destination.getId());
+                }
+                
+                byte[] hmac = CryptoUtils.generateHmac(data, sharedKey);
+                // byte[] dataHash = CryptoUtils.hash(data);
+                // byte[] signature = CryptoUtils.sign(dataHash, systemConfig.getPrivateKey());
+                dos.writeInt(hmac.length);
+                dos.write(hmac);
+            }
         }
         
         byte[] packetData = baos.toByteArray();
@@ -298,7 +314,15 @@ public class AuthenticatedPerfectLink {
             );
             
             byte[] data = ack.serialize();
-            byte[] hmac = CryptoUtils.generateHmac(data, systemConfig.getSymmetricKeys().get(destinationId));
+                    
+            // check if symmectric key was already created (DH done)
+            SecretKey sharedKey = systemConfig.getSymmetricKeys().get(destinationId);
+            if (sharedKey == null) {
+                LOGGER.fine("Cannot send ACK to " + destinationId + ": no symmetric key");
+                return;
+            }
+
+            byte[] hmac = CryptoUtils.generateHmac(data, sharedKey);
             // byte[] dataHash = CryptoUtils.hash(data);
             // byte[] signature = CryptoUtils.sign(dataHash, systemConfig.getPrivateKey());
             
@@ -362,6 +386,12 @@ public class AuthenticatedPerfectLink {
             
             // Update heartbeat
             lastHeartbeat.put(message.getSenderId(), System.currentTimeMillis());
+
+            // handle DH Messages (no HMAC verification and no queueing)
+            if (message instanceof DHMessage) {
+                handleDHMessagePacket(message, hmac, data);
+                return; 
+            }
             
             // Check for duplicate
             MessageKey key = new MessageKey(message.getSenderId(), message.getSequenceNumber());
@@ -406,6 +436,19 @@ public class AuthenticatedPerfectLink {
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Error processing packet", e);
         }
+    }
+
+    /**
+     * Handle diffie-hellman messages (no HMAC verification)
+     */
+    private void handleDHMessagePacket(Message message, byte[] hmac, byte[] data) {
+        DHMessage dhMsg = (DHMessage) message;
+                
+        ProcessId sender = systemConfig.getPeers().get(message.getSenderId());
+        if (sender == null) { return; }
+     
+        // message goes directly to DH manager (no queueing)
+        dhManager.handleDHMessage(dhMsg, sender);
     }
     
     /**
@@ -597,44 +640,12 @@ public class AuthenticatedPerfectLink {
         }
     }
 
+    /**
+     * Execute diffie-hellman
+     */
     public void diffieHellman() {
-        // execute diffiehelman
-
-        // tentar conectar com cada replica do system config
-        for (Integer peerId : systemConfig.getPeers().keySet()) {
-            
-            if (peerId == systemConfig.getLocalId()) continue; // skip local replica
-            
-            // se nao der é porque ainda nao está ligada (a outra ha de ligar e establecer ligação ela própria)
-
-            // se conectar verificar se já tem SK gerada
-            if (systemConfig.hasSymmetricKey(peerId)) {
-                return;
-            } 
-            
-            // se nao tiver -> Diffie Helman
-            startDHWithPeer(peerId);
-            // guardar symmetric keys em systemconfig.symmetricKeys com um setter
-        }
+        dhManager.startExchangesWithAllPeers();
     }
-
-    /**
-     * Start DH with specific peer 
-     */
-    public void startDHWithPeer(Integer peerId) {
-        
-        DHMessage hello = new DHMessage(systemConfig.getLocalId(), DHMessageType.HELLO);
-        send(hello, systemConfig.getPeers().get(peerId));
-        // update state / hello sent
-    }
-
-    /**
-     * Handle incoming DH messages 
-     */
-    public void handleDHMessages() {
-
-    }
-
     
     /**
      * Get next sequence number for a destination
@@ -693,6 +704,7 @@ public class AuthenticatedPerfectLink {
         // Shutdown executors
         scheduler.shutdownNow();
         executor.shutdownNow();
+        dhManager.shutdown();
         
         // Close socket
         socket.close();

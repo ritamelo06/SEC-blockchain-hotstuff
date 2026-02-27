@@ -1,40 +1,57 @@
 package depchain.crypto.diffiehellman;
 
-import depchain.network.Message;
 import depchain.crypto.CryptoUtils;
-import java.io.*;
-import java.math.BigInteger;
+import depchain.network.Message;
 import java.security.PublicKey;
-import java.security.spec.X509EncodedKeySpec;
 import java.security.KeyFactory;
+import java.security.PrivateKey;
+import java.security.spec.X509EncodedKeySpec;
 
 public class DHMessage extends Message {
     
     private static final long serialVersionUID = 1L;
 
     public enum DHMessageType {
-        HELLO,        // connect with peer
-        PUBLIC_KEY,   // send public key
-        READY         // DH done
+        HELLO,        // connect with peer (with ephemeral pubkey)
+        PUBLIC_KEY    // respond with public key 
     }
     
     private final DHMessageType dhType;
-    private final byte[] publicKeyBytes; 
+    private final byte[] ephemeralPublicKeyBytes;
+    private final byte[] signature;
 
-    // HELLO / READY
-    public DHMessage(int senderId, DHMessageType type) {
+    public DHMessage(int senderId, DHMessageType type, PublicKey ephemeralPublicKey, PrivateKey signingKey)
+        throws Exception {
+            
         super(senderId, MessageType.DH_KEY_EXCHANGE);
         this.dhType = type;
-        this.publicKeyBytes = null;
+        this.ephemeralPublicKeyBytes = ephemeralPublicKey.getEncoded();
+
+        byte[] dataToSign = concat(senderId, ephemeralPublicKeyBytes);
+        
+        this.signature = CryptoUtils.sign(dataToSign, signingKey);
     }
 
-    // PUBLIC_KEY
-    public DHMessage(int senderId, DHMessageType type, PublicKey publicKey) {
-        super(senderId, MessageType.DH_KEY_EXCHANGE);
-        this.dhType = type;
-        this.publicKeyBytes = publicKey.getEncoded();
+    public DHMessageType getDHType() { return dhType; }
+    
+    public PublicKey getPublicKey() throws Exception {  
+        KeyFactory keyFactory = KeyFactory.getInstance("DH");
+        X509EncodedKeySpec keySpec = new X509EncodedKeySpec(ephemeralPublicKeyBytes);
+        return keyFactory.generatePublic(keySpec);
+    }
+    
+    public byte[] getPublicKeyBytes() { return ephemeralPublicKeyBytes; }
+
+    public boolean verifySignature(PublicKey senderPublicKey) throws Exception {
+        byte[] dataToVerify = concat(getSenderId(), ephemeralPublicKeyBytes);
+        return CryptoUtils.verify(dataToVerify, signature, senderPublicKey);
     }
 
-    public DHMessageType getDHType() { return dhType; }    
-    public byte[] getPublicKeyBytes() { return publicKeyBytes; }
+    private byte[] concat(int senderId, byte[] publicKeyBytes) {
+        byte[] idBytes = Integer.toString(senderId).getBytes();
+        byte[] result = new byte[idBytes.length + publicKeyBytes.length];
+        System.arraycopy(idBytes, 0, result, 0, idBytes.length);
+        System.arraycopy(publicKeyBytes, 0, result, idBytes.length, publicKeyBytes.length);
+        return result;
+    }
 }
