@@ -51,13 +51,19 @@ public class DHManager {
 
         LOGGER.info("Starting DH exchange with peer " + peerId);
 
-        DHMessage helloMsg = new DHMessage(
-                systemConfig.getLocalId(),
-                DHMessage.DHMessageType.HELLO,
-                state.getEphemeralPublicKey(),  // send ephemeral public key to peer
-                systemConfig.getPrivateKey()    // private key to sign  DHMessage
-        );
-        link.send(helloMsg, systemConfig.getPeers().get(peerId));
+        try {
+            DHMessage helloMsg = new DHMessage(
+                    systemConfig.getLocalId(),
+                    DHMessage.DHMessageType.HELLO,
+                    state.getEphemeralPublicKey(),  // send ephemeral public key to peer
+                    systemConfig.getPrivateKey()    // private key to sign  DHMessage
+            );
+            link.send(helloMsg, systemConfig.getPeers().get(peerId));
+        } 
+        catch (Exception e) {
+            LOGGER.severe("Failed to create DHMessage for peer " + peerId + ":" + e.getMessage());
+            state.reset();
+        }
     }
 
     public void handleDHMessage(DHMessage msg, ProcessId sender) {
