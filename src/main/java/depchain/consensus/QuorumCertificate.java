@@ -5,7 +5,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
-import depchain.blockchain.Block;
 import depchain.network.Message.MessageType;
 
 /**
@@ -19,25 +18,25 @@ public class QuorumCertificate implements Serializable {
 
     private final MessageType type;
     private final long viewNumber;
-    private final Block node;
+    private final byte[] blockHash;
 
     /**
      * Key   = replica ID
-     * Value = that replica's signature over (type, viewNumber, node hash)
+     * Value = that replica's signature over (type, viewNumber, block hash)
      */
     private final Map<Integer, byte[]> signatures;
 
-    public QuorumCertificate(MessageType type, long viewNumber, Block node,
+    public QuorumCertificate(MessageType type, long viewNumber, byte[] blockHash,
                              Map<Integer, byte[]> signatures) {
         this.type       = type;
         this.viewNumber = viewNumber;
-        this.node       = node;
+        this.blockHash       = blockHash;
         this.signatures = new HashMap<>(signatures);
     }
 
-    public MessageType getType()       { return type; }
-    public long        getViewNumber() { return viewNumber; }
-    public Block       getNode()       { return node; }
+    public MessageType getType() { return type; }
+    public long getViewNumber() { return viewNumber; }
+    public byte[] getBlockHash() { return blockHash; }
 
     public Map<Integer, byte[]> getSignatures() {
         return Collections.unmodifiableMap(signatures);
@@ -46,11 +45,10 @@ public class QuorumCertificate implements Serializable {
     public int getSignatureCount() {
         return signatures.size();
     }
-
+            
     @Override
     public String toString() {
         return String.format("QC{type=%s, view=%d, sigCount=%d}",
                 type, viewNumber, signatures.size());
     }
-}
-
+}       

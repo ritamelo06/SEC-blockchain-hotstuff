@@ -1,27 +1,41 @@
 package depchain.consensus.messages;
 
-import depchain.blockchain.Block;
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+
 import depchain.consensus.QuorumCertificate;
 
 public class VoteMessage extends ConsensusMessage {
 
     private static final long serialVersionUID = 1L;
 
-    private final Block node;
-    private final QuorumCertificate justify;
-    private final byte[] partialSig;
+    private QuorumCertificate justify;
+    private byte[] partialSig;
+    byte[] blockHash;
 
-    public VoteMessage(int senderId, long viewNumber, MessageType type,
-                       Block node, QuorumCertificate justify, byte[] partialSig) {
+    public VoteMessage(int senderId, long viewNumber, MessageType type, //QuorumCertificate justify, 
+        byte[] blockHash) {
         super(senderId, viewNumber, type);
-        this.node = node;
-        this.justify = justify;
-        this.partialSig = partialSig;
+        //this.justify = justify;
+        this.blockHash = blockHash != null ? blockHash.clone() : null;
     }
 
-    public Block             getNode()       { return node; }
-    public QuorumCertificate getJustify()    { return justify; }
-    public byte[]            getPartialSig() { return partialSig; }
+    public QuorumCertificate getJustify() { return justify; }
+    public byte[] getBlockHash() { return blockHash; }
+    public byte[] getPartialSig() { return partialSig; }
+    public void setPartialSig(byte[] partialSig) { this.partialSig = partialSig != null ? partialSig.clone() : null; }
+    
+    public byte[] createVoteDigest() {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            digest.update(blockHash);
+            digest.update(ByteBuffer.allocate(8).putLong(getViewNumber()).array());
+            return digest.digest(); 
+        } catch (NoSuchAlgorithmException e) {
+            throw new RuntimeException("SHA-256 not available", e);
+        }
+    }
 
     @Override
     public String toString() {
