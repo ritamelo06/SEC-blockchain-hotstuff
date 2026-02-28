@@ -70,6 +70,7 @@ public class SystemConfig {
     public Map<Integer, PublicKey> getPublicKeys() { return publicKeys; }
     public Map<Integer, SecretKey> getSymmetricKeys() { return symmetricKeys; }
     public int getPort() { return localProcess.getPort(); }
+    public int getQuorumSize() { return getPeers().size() - 1; } // TODO make dynamic
     
     public int getRetransmitTimeoutMs() { return retransmitTimeoutMs; }
     public int getMaxRetransmits() { return maxRetransmits; }
