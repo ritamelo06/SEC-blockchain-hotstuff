@@ -12,16 +12,20 @@ import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
+import java.util.logging.*;
+
+
 /**
  * Utility class for all cryptographic operations.
  * Uses Java's built-in cryptographic providers.
  */
 public class CryptoUtils {
+    private static final Logger LOGGER = Logger.getLogger(CryptoUtils.class.getName());
+
     private static final String SIGNATURE_ALGORITHM = "SHA256withRSA";
     private static final String KEY_ALGORITHM = "RSA";
     private static final String HASH_ALGORITHM = "SHA-256";
     private static final int KEY_SIZE = 2048;
-    private static final int SIGNATURE_SIZE = 256; // bytes for RSA 2048
     
     private CryptoUtils() {} // Prevent instantiation
     
@@ -37,23 +41,32 @@ public class CryptoUtils {
     /**
      * Sign data with private key
      */
-    public static byte[] sign(byte[] data, PrivateKey privateKey) 
-            throws SignatureException, InvalidKeyException, NoSuchAlgorithmException {
-        Signature signature = Signature.getInstance(SIGNATURE_ALGORITHM);
-        signature.initSign(privateKey);
-        signature.update(data);
-        return signature.sign();
+    public static byte[] sign(byte[] data, PrivateKey privateKey) {
+        try {
+            Signature signature = Signature.getInstance(SIGNATURE_ALGORITHM);
+            signature.initSign(privateKey);
+            signature.update(data);
+            return signature.sign();
+        } catch (Exception e) {
+            LOGGER.log(Level.SEVERE, "Failed to sign data");
+        }
+        return null;
     }
     
     /**
      * Verify signature with public key
      */
-    public static boolean verify(byte[] data, byte[] signatureBytes, PublicKey publicKey) 
-            throws SignatureException, InvalidKeyException, NoSuchAlgorithmException {
-        Signature signature = Signature.getInstance(SIGNATURE_ALGORITHM);
-        signature.initVerify(publicKey);
-        signature.update(data);
-        return signature.verify(signatureBytes);
+    public static boolean verify(byte[] data, byte[] signatureBytes, PublicKey publicKey) {
+        try {
+            Signature signature = Signature.getInstance(SIGNATURE_ALGORITHM);
+            signature.initVerify(publicKey);
+            signature.update(data);
+            return signature.verify(signatureBytes);
+        } catch (Exception e) {
+            LOGGER.log(Level.SEVERE, "Failed to sign data");
+        }
+        return false;
+        
     }
 
     /**
