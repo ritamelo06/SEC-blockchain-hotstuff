@@ -25,6 +25,9 @@ public class SystemConfig {
     private final int failureDetectionTimeoutMs;
     private final int dhTimeoutMs;
 
+    private final int faultyPeers;
+    private final int quorumSize;
+
     public SystemConfig(int id) throws Exception {
 
         Properties props = new Properties(); 
@@ -56,6 +59,9 @@ public class SystemConfig {
         this.heartbeatIntervalMs = Integer.parseInt(props.getProperty("heartbeatIntervalMs"));
         this.failureDetectionTimeoutMs = Integer.parseInt(props.getProperty("failureDetectionTimeoutMs"));
         this.dhTimeoutMs = Integer.parseInt(props.getProperty("dhTimeoutMs"));
+
+        this.faultyPeers = Integer.parseInt(props.getProperty("n.faulty.peers"));
+        this.quorumSize = this.getPeers().size() - this.faultyPeers;
     }
     
     public boolean hasSymmetricKey(Integer peerId) {
@@ -70,7 +76,7 @@ public class SystemConfig {
     public Map<Integer, PublicKey> getPublicKeys() { return publicKeys; }
     public Map<Integer, SecretKey> getSymmetricKeys() { return symmetricKeys; }
     public int getPort() { return localProcess.getPort(); }
-    public int getQuorumSize() { return getPeers().size() - 1; } // TODO make dynamic
+    public int getQuorumSize() { return quorumSize; }
     
     public int getRetransmitTimeoutMs() { return retransmitTimeoutMs; }
     public int getMaxRetransmits() { return maxRetransmits; }
