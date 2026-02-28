@@ -1,11 +1,13 @@
 package depchain.blockchain;
 
+import depchain.consensus.QuorumCertificate;
+
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.ObjectOutputStream;
 import java.io.Serializable;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 
 /**
  * A HotStuff tree node ("block").
@@ -23,6 +25,7 @@ public class Block implements Serializable {
     private final byte[] command;
     private final long viewNumber;
     private byte[] hash;
+    private QuorumCertificate qc;
 
     public Block(byte[] parentHash, byte[] command, long viewNumber) {
         this.parentHash = parentHash;
@@ -33,6 +36,7 @@ public class Block implements Serializable {
     public byte[] getParentHash() { return parentHash; }
     public byte[] getCommand()    { return command; }
     public long   getViewNumber() { return viewNumber; }
+    public QuorumCertificate   getQC() { return qc; }
 
     public byte[] getHash() {
         if (hash != null) return hash;
