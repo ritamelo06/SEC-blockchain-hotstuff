@@ -6,8 +6,10 @@ import depchain.consensus.QuorumCertificate;
  * Message type for Prepare step
  */
 public class CommitMessage extends ConsensusMessage {
+
     private static final long serialVersionUID = 1L;
     
+    private byte[] blockHash;
     private final QuorumCertificate preCommitQC;
 
     public CommitMessage(int senderId, long viewNumber, QuorumCertificate preCommitQC) {
@@ -15,6 +17,7 @@ public class CommitMessage extends ConsensusMessage {
         this.preCommitQC = preCommitQC;
     }
     
+    public byte[] getBlockHash() { return blockHash; }
     public QuorumCertificate getPreCommitQC() { return preCommitQC; }
 
     @Override
