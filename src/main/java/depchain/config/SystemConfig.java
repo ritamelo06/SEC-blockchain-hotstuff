@@ -61,7 +61,7 @@ public class SystemConfig {
         this.dhTimeoutMs = Integer.parseInt(props.getProperty("dhTimeoutMs"));
 
         this.faultyPeers = Integer.parseInt(props.getProperty("n.faulty.peers"));
-        this.quorumSize = this.getPeers().size() - this.faultyPeers;
+        this.quorumSize = 2 * this.faultyPeers + 1;
     }
     
     public boolean hasSymmetricKey(Integer peerId) {
