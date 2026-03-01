@@ -264,7 +264,8 @@ public class AuthenticatedPerfectLink {
                 if (sharedKey == null) {
                     LOGGER.warning("Cannot send " + message.getType() + " to " + destination.getId() + 
                                 ": no symmetric key (DH not completed)");
-                    throw new IllegalStateException("No symmetric key for peer " + destination.getId());
+                    // notifySendFailure(message, destination, "No symmetric key"); ???
+                    return;
                 }
                 
                 byte[] hmac = CryptoUtils.generateHmac(data, sharedKey);
@@ -405,7 +406,7 @@ public class AuthenticatedPerfectLink {
             // Verify hmac
             SecretKey symmetricKey = systemConfig.getSymmetricKeys().get(message.getSenderId());
             if (symmetricKey == null) {
-                LOGGER.warning("Unknown sender: " + message.getSenderId());
+                LOGGER.warning("Shared key not established yet with " + message.getSenderId());
                 return;
             }
             
@@ -563,18 +564,19 @@ public class AuthenticatedPerfectLink {
     private void sendHeartbeat() {
         if (!running) return;
         
-        try {
-            long seqNum = getNextSequenceNumber(systemConfig.getLocalProcess().getId());
+        for (ProcessId peer : systemConfig.getPeers().values()) {
+            if (peer.getId() == systemConfig.getLocalProcess().getId()) continue;
+
+            boolean hasSymmetricKey = systemConfig.getSymmetricKeys().containsKey(peer.getId());
+            if (!hasSymmetricKey) continue; // only send if shared key already exists
             
-            // Simple heartbeat message (can be extended)
-            Message heartbeat = new Message(systemConfig.getLocalProcess().getId(), seqNum, Message.MessageType.HEARTBEAT) {
-                private static final long serialVersionUID = 1L;
-            };
-            
-            broadcast(heartbeat);
-            
-        } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Failed to send heartbeat", e);
+            try {
+                long seqNum = getNextSequenceNumber(peer.getId());
+                Message heartbeat = new HeartbeatMessage(systemConfig.getLocalProcess().getId(), seqNum);
+                send(heartbeat, peer);  // reutiliza o método send existente
+            } catch (Exception e) {
+                LOGGER.log(Level.WARNING, "Failed to send heartbeat to " + peer.getId(), e);
+            }
         }
     }
     

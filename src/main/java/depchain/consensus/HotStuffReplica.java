@@ -86,6 +86,7 @@ public class HotStuffReplica {
 
         try {
             this.systemConfig = new SystemConfig(replicaId);
+            this.blockchain = new BlockchainService(systemConfig);  // TODO check where to initialize
             this.link = new AuthenticatedPerfectLink(systemConfig, this.messageHandler);
 
             for (MessageType t : CONSENSUS_TYPES) 
@@ -158,7 +159,9 @@ public class HotStuffReplica {
      * get leader for a view: view % number of peers
      */ 
     private void setLeaderForView(long view) {
-        currentLeader = this.systemConfig.getPeers().get((int)view % this.systemConfig.getPeers().size());
+        int size = systemConfig.getPeers().size();
+        int leaderId = (int) ((view - 1) % size) + 1;
+        currentLeader = systemConfig.getPeers().get(leaderId);
     }
     
     private void startLeader() {

@@ -62,6 +62,7 @@ public class SystemConfig {
 
         this.faultyPeers = Integer.parseInt(props.getProperty("n.faulty.peers"));
         this.quorumSize = 2 * this.faultyPeers + 1;
+        this.symmetricKeys = new ConcurrentHashMap<>();
     }
     
     public boolean hasSymmetricKey(Integer peerId) {
