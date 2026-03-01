@@ -715,7 +715,7 @@ public class AuthenticatedPerfectLink {
 
         dhManager.startExchangesWithAllPeers();
 
-        while (systemConfig.getSymmetricKeys().size() < 1) {
+        while (systemConfig.getSymmetricKeys().size() < systemConfig.getQuorumSize() ) {
             // if (System.currentTimeMillis() > systemConfig.getFailureDetectionTimeoutMs()) {
             //     throw new RuntimeException("Timeout waiting for DH quorum.");
             // }
