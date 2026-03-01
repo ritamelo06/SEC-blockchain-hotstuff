@@ -31,7 +31,7 @@ public class SystemConfig {
     public SystemConfig(int id) throws Exception {
 
         Properties props = new Properties(); 
-        props.load(new FileInputStream("../../resources/config.properties"));
+        props.load(new FileInputStream("src/main/resources/config.properties"));
 
         this.peers = new HashMap<>();
         String[] peerIds = props.getProperty("peers.ids").split(",");
@@ -42,7 +42,7 @@ public class SystemConfig {
             
             peers.put(pid, new ProcessId(pid, InetAddress.getByName(host), port));
         }
-        
+
         // TODO test if the paths are correct
         String keyDir = props.getProperty("keys.dir");
         this.privateKey = CryptoUtils.readRsaPrivateKey(keyDir + props.getProperty("key.private." + String.valueOf(id)));
