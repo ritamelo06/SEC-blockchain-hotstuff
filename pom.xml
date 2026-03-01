@@ -97,14 +97,14 @@
             </plugin>
             
             <!-- Exec plugin for running demos -->
-            <plugin>
+            <!-- <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>${version.exec-maven-plugin}</version>
                 <configuration>
                     <mainClass>depchain.Demo</mainClass>
                 </configuration>
-            </plugin>
+            </plugin> -->
         </plugins>
     </build>
 
