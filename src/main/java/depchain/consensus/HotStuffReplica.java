@@ -86,7 +86,7 @@ public class HotStuffReplica {
 
         try {
             this.systemConfig = new SystemConfig(replicaId);
-            this.blockchain = new BlockchainService(systemConfig);  // TODO check where to initialize
+            this.blockchain = new BlockchainService(systemConfig);
             this.link = new AuthenticatedPerfectLink(systemConfig, this.messageHandler);
 
             for (MessageType t : CONSENSUS_TYPES) 
@@ -108,18 +108,18 @@ public class HotStuffReplica {
         link.diffieHellman();
 
         // for curView ← 1, 2, 3, . . . do
-        while (true) {
-            setLeaderForView(currentView);
+        // while (true) {
+        //     setLeaderForView(currentView);
 
-            if (isLeader(systemConfig.getLocalProcess()))
-                startLeader();
-            else
-                startReplica();
+        //     if (isLeader(systemConfig.getLocalProcess()))
+        //         startLeader();
+        //     else
+        //         startReplica();
 
-            this.currentView = getNextView();
-            messageStore.values().forEach(BlockingQueue::clear);
+        //     this.currentView = getNextView();
+        //     messageStore.values().forEach(BlockingQueue::clear);
 
-        }
+        // }
     }
         
     /**

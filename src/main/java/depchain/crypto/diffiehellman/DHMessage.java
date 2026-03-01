@@ -13,13 +13,17 @@ public class DHMessage extends Message {
 
     public enum DHMessageType {
         HELLO,        // connect with peer (with ephemeral pubkey)
-        PUBLIC_KEY    // respond with public key 
+        PUBLIC_KEY,    // respond with public key 
+        ACK_DH
     }
     
     private final DHMessageType dhType;
-    private final byte[] ephemeralPublicKeyBytes;
-    private final byte[] signature;
+    private byte[] ephemeralPublicKeyBytes;
+    private byte[] signature;
 
+    private long ackedSequenceNumber;  // for ACK messages
+
+    // HELLO and PUBLIC_KEY constructor
     public DHMessage(int senderId, DHMessageType type, PublicKey ephemeralPublicKey, PrivateKey signingKey)
         throws Exception {
             
@@ -31,7 +35,14 @@ public class DHMessage extends Message {
         
         this.signature = CryptoUtils.sign(dataToSign, signingKey);
     }
-
+    
+    // ACK constructor 
+    public DHMessage(int senderId, long sequenceNumber, long ackedSequenceNumber) {
+        super(senderId, sequenceNumber, MessageType.ACKNOWLEDGMENT);
+        this.ackedSequenceNumber = ackedSequenceNumber;
+        this.dhType = DHMessageType.ACK_DH;
+    }
+    
     public DHMessageType getDHType() { return dhType; }
     
     public PublicKey getPublicKey() throws Exception {  
@@ -41,6 +52,7 @@ public class DHMessage extends Message {
     }
     
     public byte[] getPublicKeyBytes() { return ephemeralPublicKeyBytes; }
+    public long getAckedSequenceNumber() { return ackedSequenceNumber; }
 
     public boolean verifySignature(PublicKey senderPublicKey) throws Exception {
         byte[] dataToVerify = concat(getSenderId(), ephemeralPublicKeyBytes);

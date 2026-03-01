@@ -38,7 +38,7 @@ public class DHManager {
             }
         }
         // control timeouts
-        scheduler.scheduleAtFixedRate(this::checkTimeouts, dhTimeoutMs, dhTimeoutMs, TimeUnit.MILLISECONDS);
+        //scheduler.scheduleAtFixedRate(this::checkTimeouts, dhTimeoutMs, dhTimeoutMs, TimeUnit.MILLISECONDS);
     }
 
     public void startExchangeWithPeer(int peerId) {
@@ -160,21 +160,22 @@ public class DHManager {
         }
     }
 
-    private void checkTimeouts() {
-        for (Map.Entry<Integer, DHState> entry : dhStates.entrySet()) {
-            int peerId = entry.getKey();
-            DHState state = entry.getValue();
-            if (state.hasTimedOut(dhTimeoutMs) && !state.isComplete()) {
-                LOGGER.warning("DH with peer " + peerId + " timed out. Restarting.");
-                state.reset();
-                startExchangeWithPeer(peerId);
-            }
-        }
-    }
+    // private void checkTimeouts() {
+    //     for (Map.Entry<Integer, DHState> entry : dhStates.entrySet()) {
+    //         int peerId = entry.getKey();
+    //         DHState state = entry.getValue();
+    //         if (state.hasTimedOut(dhTimeoutMs) && !state.isComplete()) {
+    //             LOGGER.warning("DH with peer " + peerId + " timed out. Restarting.");
+    //             state.reset();
+    //             startExchangeWithPeer(peerId);
+    //         }
+    //     }
+    // }
 
     public void startExchangesWithAllPeers() {
         for (Integer peerId : dhStates.keySet()) {
-            if (!systemConfig.hasSymmetricKey(peerId)) {  // skip if DH already done
+            // if DH hasn't been done for a peer with lower Id
+            if (!systemConfig.hasSymmetricKey(peerId) && peerId < systemConfig.getLocalId()) {
                 startExchangeWithPeer(peerId);
             }
         }

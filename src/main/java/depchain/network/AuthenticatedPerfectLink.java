@@ -4,6 +4,7 @@ import depchain.config.SystemConfig;
 import depchain.crypto.CryptoUtils;
 import depchain.crypto.diffiehellman.DHManager;
 import depchain.crypto.diffiehellman.DHMessage;
+import depchain.crypto.diffiehellman.DHMessage.*;
 
 import java.io.*;
 import java.net.*;
@@ -180,7 +181,7 @@ public class AuthenticatedPerfectLink {
         
         // Start maintenance tasks
         startRetransmissionChecker();
-        startHeartbeatSender();
+        //startHeartbeatSender();
         startCleanupTask();
         startFailureDetector();
         
@@ -302,6 +303,36 @@ public class AuthenticatedPerfectLink {
     }
     
     /**
+     * Send acknowledgment for DH messages
+     */
+    private void sendAckDH(int destinationId, long ackedSeqNum) {
+        try {
+            ProcessId dest = systemConfig.getPeers().get(destinationId);
+            if (dest == null) return;
+            
+            long seqNum = getNextSequenceNumber(destinationId);
+            Message ackDh = new DHMessage(
+                systemConfig.getLocalProcess().getId(), seqNum, ackedSeqNum
+            );
+            
+            byte[] data = ackDh.serialize();
+                    
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            try (DataOutputStream dos = new DataOutputStream(baos)) {
+                dos.writeInt(data.length);
+                dos.write(data);
+                dos.writeInt(0);  // hmac does not exist yet
+            }
+            
+            sendPacket(baos.toByteArray(), dest);
+            
+        } catch (Exception e) {
+            LOGGER.log(Level.FINE, "Failed to send ACK for DH message", e);
+        }
+    }
+
+
+    /**
      * Send acknowledgment
      */
     private void sendAck(int destinationId, long ackedSeqNum) {
@@ -377,22 +408,41 @@ public class AuthenticatedPerfectLink {
             int dataLength = dis.readInt();
             byte[] data = new byte[dataLength];
             dis.readFully(data);
-            
+
             int hmacLength = dis.readInt();
-            byte[] hmac = new byte[hmacLength];
-            dis.readFully(hmac);
+            byte[] hmac = null;
+            if (hmacLength > 0) {
+                hmac = new byte[hmacLength];
+                dis.readFully(hmac);
+            }
             
             // Deserialize message
             Message message = Message.deserialize(data);
+            System.out.println(message.toString());
             
             // Update heartbeat
             lastHeartbeat.put(message.getSenderId(), System.currentTimeMillis());
-
+            
             // handle DH Messages (no HMAC verification and no queueing)
             if (message instanceof DHMessage) {
-                handleDHMessagePacket(message, hmac, data);
-                return; 
+                DHMessageType msgType = ((DHMessage)message).getDHType();
+                switch (msgType) {
+                    case HELLO:
+                    case PUBLIC_KEY:
+                        System.out.println("entrou");
+                        handleDHMessagePacket(message, data);
+                        System.out.println("passou");
+                        sendAckDH(message.getSenderId(), message.getSequenceNumber());
+                        System.out.println("saiu do send ack");
+                        break; 
+                    
+                    case ACK_DH:
+                        handleDHAck(message);
+                        break;
+                }
+                return;
             }
+
             
             // Check for duplicate
             MessageKey key = new MessageKey(message.getSenderId(), message.getSequenceNumber());
@@ -442,7 +492,7 @@ public class AuthenticatedPerfectLink {
     /**
      * Handle diffie-hellman messages (no HMAC verification)
      */
-    private void handleDHMessagePacket(Message message, byte[] hmac, byte[] data) {
+    private void handleDHMessagePacket(Message message, byte[] data) {
         DHMessage dhMsg = (DHMessage) message;
                 
         ProcessId sender = systemConfig.getPeers().get(message.getSenderId());
@@ -486,6 +536,21 @@ public class AuthenticatedPerfectLink {
             pending.acked = true;
             pendingMessages.remove(ackedSeq);
             LOGGER.fine("✅ Received ACK for seq=" + ackedSeq + " from " + ack.getSenderId());
+        }
+    }
+
+        
+    /**
+     * Handle acknowledgment DH message
+     */
+    private void handleDHAck(Message dhAck) {
+        long ackedSeq = ((DHMessage)dhAck).getAckedSequenceNumber();
+        PendingMessage pending = pendingMessages.get(ackedSeq);
+        
+        if (pending != null && !pending.acked) {
+            pending.acked = true;
+            pendingMessages.remove(ackedSeq);
+            LOGGER.fine("✅ Received DH ACK for seq=" + ackedSeq + " from " + dhAck.getSenderId());
         }
     }
     
@@ -548,37 +613,37 @@ public class AuthenticatedPerfectLink {
     /**
      * Start heartbeat sender
      */
-    private void startHeartbeatSender() {
-        scheduler.scheduleAtFixedRate(() -> {
-            try {
-                sendHeartbeat();
-            } catch (Exception e) {
-                LOGGER.log(Level.WARNING, "Error sending heartbeat", e);
-            }
-        }, systemConfig.getHeartbeatIntervalMs(), systemConfig.getHeartbeatIntervalMs(), TimeUnit.MILLISECONDS);
-    }
+    // private void startHeartbeatSender() {
+    //     scheduler.scheduleAtFixedRate(() -> {
+    //         try {
+    //             sendHeartbeat();
+    //         } catch (Exception e) {
+    //             LOGGER.log(Level.WARNING, "Error sending heartbeat", e);
+    //         }
+    //     }, systemConfig.getHeartbeatIntervalMs(), systemConfig.getHeartbeatIntervalMs(), TimeUnit.MILLISECONDS);
+    // }
     
     /**
      * Send heartbeat to all peers
      */
-    private void sendHeartbeat() {
-        if (!running) return;
+    // private void sendHeartbeat() {
+    //     if (!running) return;
         
-        for (ProcessId peer : systemConfig.getPeers().values()) {
-            if (peer.getId() == systemConfig.getLocalProcess().getId()) continue;
+    //     for (ProcessId peer : systemConfig.getPeers().values()) {
+    //         if (peer.getId() == systemConfig.getLocalProcess().getId()) continue;
 
-            boolean hasSymmetricKey = systemConfig.getSymmetricKeys().containsKey(peer.getId());
-            if (!hasSymmetricKey) continue; // only send if shared key already exists
+    //         boolean hasSymmetricKey = systemConfig.getSymmetricKeys().containsKey(peer.getId());
+    //         if (!hasSymmetricKey) continue; // only send if shared key already exists
             
-            try {
-                long seqNum = getNextSequenceNumber(peer.getId());
-                Message heartbeat = new HeartbeatMessage(systemConfig.getLocalProcess().getId(), seqNum);
-                send(heartbeat, peer);  // reutiliza o método send existente
-            } catch (Exception e) {
-                LOGGER.log(Level.WARNING, "Failed to send heartbeat to " + peer.getId(), e);
-            }
-        }
-    }
+    //         try {
+    //             long seqNum = getNextSequenceNumber(peer.getId());
+    //             Message heartbeat = new HeartbeatMessage(systemConfig.getLocalProcess().getId(), seqNum);
+    //             send(heartbeat, peer);  // reutiliza o método send existente
+    //         } catch (Exception e) {
+    //             LOGGER.log(Level.WARNING, "Failed to send heartbeat to " + peer.getId(), e);
+    //         }
+    //     }
+    // }
     
     /**
      * Start failure detector
@@ -603,7 +668,8 @@ public class AuthenticatedPerfectLink {
             int peerId = entry.getKey();
             long lastSeen = entry.getValue();
             
-            if (now - lastSeen > systemConfig.getFailureDetectionTimeoutMs()) {
+            if (peerId != systemConfig.getLocalId() && 
+                now - lastSeen > systemConfig.getFailureDetectionTimeoutMs()) {
                 LOGGER.warning("⚠️ Peer " + peerId + " suspected faulty (last seen " + 
                               (now - lastSeen) + "ms ago)");
                 
@@ -646,7 +712,15 @@ public class AuthenticatedPerfectLink {
      * Execute diffie-hellman
      */
     public void diffieHellman() {
+
         dhManager.startExchangesWithAllPeers();
+
+        while (systemConfig.getSymmetricKeys().size() < 1) {
+            // if (System.currentTimeMillis() > systemConfig.getFailureDetectionTimeoutMs()) {
+            //     throw new RuntimeException("Timeout waiting for DH quorum.");
+            // }
+            try { Thread.sleep(100); } catch (Exception e) {}
+        }
     }
     
     /**
