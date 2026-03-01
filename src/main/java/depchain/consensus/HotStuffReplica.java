@@ -1,15 +1,35 @@
 package depchain.consensus;
 
-import depchain.consensus.messages.*;
-import depchain.blockchain.*;
-import depchain.config.SystemConfig;
-import depchain.network.*;
-import depchain.network.Message.MessageType;
-import depchain.crypto.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
-import java.util.*;
-import java.util.concurrent.*;
-import java.util.logging.*;
+import depchain.blockchain.Block;
+import depchain.blockchain.BlockchainService;
+import depchain.config.SystemConfig;
+import depchain.consensus.messages.CommitMessage;
+import depchain.consensus.messages.ConsensusMessage;
+import depchain.consensus.messages.DecideMessage;
+import depchain.consensus.messages.NewViewMessage;
+import depchain.consensus.messages.PreCommitMessage;
+import depchain.consensus.messages.PrepareMessage;
+import depchain.consensus.messages.VoteMessage;
+import depchain.crypto.CryptoUtils;
+import depchain.network.AuthenticatedPerfectLink;
+import depchain.network.Message;
+import depchain.network.Message.MessageType;
+import depchain.network.MessageHandler;
+import depchain.network.PayloadMessage;
+import depchain.network.ProcessId;
 
 public class HotStuffReplica {
     
@@ -95,7 +115,7 @@ public class HotStuffReplica {
             else
                 startReplica();
 
-            getNextView();
+            this.currentView = getNextView();
             messageStore.values().forEach(BlockingQueue::clear);
 
         }
@@ -385,7 +405,7 @@ public class HotStuffReplica {
     }
 
     private void handlePrepare(PrepareMessage msg, ProcessId sender) {
-        if (isLeader(sender))
+         if (isLeader(sender) && msg.getViewNumber() == currentView)
             messageStore.get(MessageType.CONSENSUS_PREPARE).offer(msg);
     }
 
@@ -399,17 +419,17 @@ public class HotStuffReplica {
     }
     
     private void handlePreCommit(PreCommitMessage msg, ProcessId sender) {
-        if (isLeader(sender))
+         if (isLeader(sender) && msg.getViewNumber() == currentView)
             messageStore.get(MessageType.CONSENSUS_PRE_COMMIT).offer(msg);
     }
 
     private void handleCommit(CommitMessage msg, ProcessId sender) {
-        if (isLeader(sender))
+        if (isLeader(sender) && msg.getViewNumber() == currentView)
             messageStore.get(MessageType.CONSENSUS_COMMIT).offer(msg);
     }
 
     private void handleDecide(DecideMessage msg, ProcessId sender) {
-        if (isLeader(sender))
+        if (isLeader(sender) && msg.getViewNumber() == currentView)
             messageStore.get(MessageType.CONSENSUS_DECIDE).offer(msg);
     }
     
