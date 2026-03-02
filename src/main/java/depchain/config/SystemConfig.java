@@ -63,7 +63,10 @@ public class SystemConfig {
         for (String pid : peers.keySet()) {
             publicKeys.put(pid, CryptoUtils.readRsaPublicKey(keyDir + props.getProperty("key.public." + id)));
         }
-        
+        for (String pid : clients.keySet()) {
+            publicKeys.put(pid, CryptoUtils.readRsaPublicKey(keyDir + props.getProperty("key.public." + id)));
+        }
+
         this.localProcess = peers.get(id) == null ? clients.get(id) : peers.get(id);
 
         this.retransmitTimeoutMs = Integer.parseInt(props.getProperty("retransmitTimeoutMs"));
