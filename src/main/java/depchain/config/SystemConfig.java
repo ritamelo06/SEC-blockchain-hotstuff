@@ -15,6 +15,7 @@ public class SystemConfig {
 
     private final ProcessId localProcess;
     private final Map<String, ProcessId> peers;
+    private final Map<String, ProcessId> clients;
     private final PrivateKey privateKey;
     private Map<String, SecretKey> symmetricKeys;
     private final Map<String, PublicKey> publicKeys;
@@ -44,6 +45,17 @@ public class SystemConfig {
             peers.put(pid, new ProcessId(pid, InetAddress.getByName(host), port));
         }
 
+        this.clients = new HashMap<>();
+        String[] clientIds = props.getProperty("clients.ids").split(",");
+
+        for (String pid : clientIds) {
+
+            String host = props.getProperty("client." + pid + ".host");
+            int port = Integer.parseInt(props.getProperty("client." + pid + ".port"));
+            
+            clients.put(pid, new ProcessId(pid, InetAddress.getByName(host), port));
+        }
+
         String keyDir = props.getProperty("keys.dir");
         this.privateKey = CryptoUtils.readRsaPrivateKey(keyDir + props.getProperty("key.private." + id));
         
@@ -52,7 +64,7 @@ public class SystemConfig {
             publicKeys.put(pid, CryptoUtils.readRsaPublicKey(keyDir + props.getProperty("key.public." + id)));
         }
         
-        this.localProcess = peers.get(id);
+        this.localProcess = peers.get(id) == null ? clients.get(id) : peers.get(id);
 
         this.retransmitTimeoutMs = Integer.parseInt(props.getProperty("retransmitTimeoutMs"));
         this.maxRetransmits = Integer.parseInt(props.getProperty("maxRetransmits"));
