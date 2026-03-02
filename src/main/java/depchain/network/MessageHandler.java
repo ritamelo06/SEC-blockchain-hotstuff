@@ -25,5 +25,5 @@ public interface MessageHandler {
      * @param peerId The suspected process
      * @param lastSeen Time of last successful communication
      */
-    void onPeerSuspected(int peerId, long lastSeen);
+    void onPeerSuspected(String peerId, long lastSeen);
 }

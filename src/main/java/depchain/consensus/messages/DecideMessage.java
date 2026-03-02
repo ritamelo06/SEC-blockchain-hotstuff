@@ -12,7 +12,7 @@ public class DecideMessage extends ConsensusMessage {
     byte[] blockHash;    
     private final QuorumCertificate commitQC;
 
-    public DecideMessage(int senderId, long viewNumber, QuorumCertificate commitQC) {
+    public DecideMessage(String senderId, long viewNumber, QuorumCertificate commitQC) {
         super(senderId, viewNumber, MessageType.CONSENSUS_DECIDE);
         this.commitQC = commitQC;
     }

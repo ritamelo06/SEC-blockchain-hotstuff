@@ -20,14 +20,14 @@ public class DHState {
     private static final String KEY_ALGORITHM = "AES"; // algorithm for the resulting symmetric key
     private static final int KEY_SIZE_BITS = 256; 
 
-    private final int peerId;
+    private final String peerId;
     private KeyPair ephemeralKeyPair;
     private byte[] peerPublicKeyEncoded;
     private SecretKey sharedSecret;
     private final AtomicBoolean isComplete = new AtomicBoolean(false);
     private long startTime;
 
-    public DHState(int peerId) throws NoSuchAlgorithmException {
+    public DHState(String peerId) throws NoSuchAlgorithmException {
         this.peerId = peerId;
         // generate ephemeral DH key pair
         KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance(DH_ALGORITHM);
@@ -36,7 +36,7 @@ public class DHState {
         this.startTime = System.currentTimeMillis();
     }
 
-    public int getPeerId() {
+    public String getPeerId() {
         return peerId;
     }
 

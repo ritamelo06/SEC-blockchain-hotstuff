@@ -12,7 +12,7 @@ public class PrepareMessage extends ConsensusMessage {
     private final Block proposal;
     private final QuorumCertificate highQC;
     
-    public PrepareMessage(int senderId, long viewNumber, Block proposal, QuorumCertificate highQC) {
+    public PrepareMessage(String senderId, long viewNumber, Block proposal, QuorumCertificate highQC) {
         super(senderId, viewNumber, MessageType.CONSENSUS_PREPARE);
         this.proposal = proposal;
         this.highQC = highQC;

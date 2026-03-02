@@ -14,10 +14,10 @@ import javax.crypto.SecretKey;
 public class SystemConfig {
 
     private final ProcessId localProcess;
-    private final Map<Integer, ProcessId> peers;
+    private final Map<String, ProcessId> peers;
     private final PrivateKey privateKey;
-    private Map<Integer, SecretKey> symmetricKeys;
-    private final Map<Integer, PublicKey> publicKeys;
+    private Map<String, SecretKey> symmetricKeys;
+    private final Map<String, PublicKey> publicKeys;
 
     private final int retransmitTimeoutMs;
     private final int maxRetransmits;
@@ -28,28 +28,28 @@ public class SystemConfig {
     private final int faultyPeers;
     private final int quorumSize;
 
-    public SystemConfig(int id) throws Exception {
+    public SystemConfig(String id) throws Exception {
 
         Properties props = new Properties(); 
         props.load(new FileInputStream("src/main/resources/config.properties"));
 
         this.peers = new HashMap<>();
         String[] peerIds = props.getProperty("peers.ids").split(",");
-        for (String pidStr : peerIds) {
-            int pid = Integer.parseInt(pidStr.trim());
+
+        for (String pid : peerIds) {
+
             String host = props.getProperty("peer." + pid + ".host");
             int port = Integer.parseInt(props.getProperty("peer." + pid + ".port"));
             
             peers.put(pid, new ProcessId(pid, InetAddress.getByName(host), port));
         }
 
-        // TODO test if the paths are correct
         String keyDir = props.getProperty("keys.dir");
-        this.privateKey = CryptoUtils.readRsaPrivateKey(keyDir + props.getProperty("key.private." + String.valueOf(id)));
+        this.privateKey = CryptoUtils.readRsaPrivateKey(keyDir + props.getProperty("key.private." + id));
         
         this.publicKeys = new HashMap<>();
-        for (int pid : peers.keySet()) {
-            publicKeys.put(pid, CryptoUtils.readRsaPublicKey(keyDir + props.getProperty("key.public." + String.valueOf(pid))));
+        for (String pid : peers.keySet()) {
+            publicKeys.put(pid, CryptoUtils.readRsaPublicKey(keyDir + props.getProperty("key.public." + id)));
         }
         
         this.localProcess = peers.get(id);
@@ -65,17 +65,17 @@ public class SystemConfig {
         this.symmetricKeys = new ConcurrentHashMap<>();
     }
     
-    public boolean hasSymmetricKey(Integer peerId) {
+    public boolean hasSymmetricKey(String peerId) {
         return symmetricKeys != null && symmetricKeys.containsKey(peerId);
     }
 
     // Getters
-    public int getLocalId() { return localProcess.getId(); }
+    public String getLocalId() { return localProcess.getId(); }
     public ProcessId getLocalProcess() { return localProcess; }
-    public Map<Integer, ProcessId> getPeers() { return peers; }
+    public Map<String, ProcessId> getPeers() { return peers; }
     public PrivateKey getPrivateKey() { return privateKey; }
-    public Map<Integer, PublicKey> getPublicKeys() { return publicKeys; }
-    public Map<Integer, SecretKey> getSymmetricKeys() { return symmetricKeys; }
+    public Map<String, PublicKey> getPublicKeys() { return publicKeys; }
+    public Map<String, SecretKey> getSymmetricKeys() { return symmetricKeys; }
     public int getPort() { return localProcess.getPort(); }
     public int getQuorumSize() { return quorumSize; }
     
@@ -86,11 +86,11 @@ public class SystemConfig {
     public int getDhTimeoutMs() { return dhTimeoutMs; }
 
     // Setters
-    public void setSymmetricKeys(Map<Integer, SecretKey> symmetricKeys) {
+    public void setSymmetricKeys(Map<String, SecretKey> symmetricKeys) {
         this.symmetricKeys = symmetricKeys;
     }
 
-    public void setSymmetricKey(int peerId, SecretKey key) {
+    public void setSymmetricKey(String peerId, SecretKey key) {
         if (this.symmetricKeys == null) {
             this.symmetricKeys = new ConcurrentHashMap<>();
         }

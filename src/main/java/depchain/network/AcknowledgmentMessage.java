@@ -8,7 +8,7 @@ public class AcknowledgmentMessage extends Message {
     
     private final long ackedSequenceNumber;
     
-    public AcknowledgmentMessage(int senderId, long sequenceNumber, long ackedSequenceNumber) {
+    public AcknowledgmentMessage(String senderId, long sequenceNumber, long ackedSequenceNumber) {
         super(senderId, sequenceNumber, MessageType.ACKNOWLEDGMENT);
         this.ackedSequenceNumber = ackedSequenceNumber;
     }

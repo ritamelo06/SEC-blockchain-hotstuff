@@ -14,7 +14,7 @@ public abstract class Message implements Serializable {
 
     private static final long serialVersionUID = 1L;
     
-    private final int senderId;
+    private final String senderId;
     private long sequenceNumber;
     private final long timestamp;
     private final MessageType type;
@@ -35,20 +35,20 @@ public abstract class Message implements Serializable {
         DH_KEY_EXCHANGE
     }
     
-    public Message(int senderId, long sequenceNumber, MessageType type) {
+    public Message(String senderId, long sequenceNumber, MessageType type) {
         this.senderId = senderId;
         this.sequenceNumber = sequenceNumber;
         this.timestamp = System.currentTimeMillis();
         this.type = type;
     }
 
-    public Message(int senderId, MessageType type) {
+    public Message(String senderId, MessageType type) {
         this.senderId = senderId;
         this.timestamp = System.currentTimeMillis();
         this.type = type;
     }
     
-    public int getSenderId() { return senderId; }
+    public String getSenderId() { return senderId; }
     public long getSequenceNumber() { return sequenceNumber; }
     public void setSequenceNumber(long sequenceNumber) { this.sequenceNumber = sequenceNumber; }
     public long getTimestamp() { return timestamp; }

@@ -12,7 +12,7 @@ public class PreCommitMessage extends ConsensusMessage {
     private byte[] blockHash;
     private final QuorumCertificate prepareQC;
 
-    public PreCommitMessage(int senderId, long viewNumber, QuorumCertificate prepareQC) {
+    public PreCommitMessage(String senderId, long viewNumber, QuorumCertificate prepareQC) {
         super(senderId, viewNumber, MessageType.CONSENSUS_PRE_COMMIT);
         this.prepareQC = prepareQC;
     }

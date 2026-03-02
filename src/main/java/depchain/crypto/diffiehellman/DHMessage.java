@@ -24,7 +24,7 @@ public class DHMessage extends Message {
     private long ackedSequenceNumber;  // for ACK messages
 
     // HELLO and PUBLIC_KEY constructor
-    public DHMessage(int senderId, DHMessageType type, PublicKey ephemeralPublicKey, PrivateKey signingKey)
+    public DHMessage(String senderId, DHMessageType type, PublicKey ephemeralPublicKey, PrivateKey signingKey)
         throws Exception {
             
         super(senderId, MessageType.DH_KEY_EXCHANGE);
@@ -37,7 +37,7 @@ public class DHMessage extends Message {
     }
     
     // ACK constructor 
-    public DHMessage(int senderId, long sequenceNumber, long ackedSequenceNumber) {
+    public DHMessage(String senderId, long sequenceNumber, long ackedSequenceNumber) {
         super(senderId, sequenceNumber, MessageType.ACKNOWLEDGMENT);
         this.ackedSequenceNumber = ackedSequenceNumber;
         this.dhType = DHMessageType.ACK_DH;
@@ -59,8 +59,8 @@ public class DHMessage extends Message {
         return CryptoUtils.verify(dataToVerify, signature, senderPublicKey);
     }
 
-    private byte[] concat(int senderId, byte[] publicKeyBytes) {
-        byte[] idBytes = Integer.toString(senderId).getBytes();
+    private byte[] concat(String senderId, byte[] publicKeyBytes) {
+        byte[] idBytes = senderId.getBytes();
         byte[] result = new byte[idBytes.length + publicKeyBytes.length];
         System.arraycopy(idBytes, 0, result, 0, idBytes.length);
         System.arraycopy(publicKeyBytes, 0, result, idBytes.length, publicKeyBytes.length);

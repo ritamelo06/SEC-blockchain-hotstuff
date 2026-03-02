@@ -30,7 +30,6 @@ public class AuthenticatedPerfectLink {
     private static final int MAX_PACKET_SIZE = 65535;
     private static final int SO_TIMEOUT_MS = 1000;
     private static final int CLEANUP_INTERVAL_MS = 30000;
-    //private static final int MAX_PENDING_MESSAGES = 10000;
     private static final int MAX_DELIVERED_TRACK_SIZE = 100000;
     
     // Core components
@@ -42,10 +41,10 @@ public class AuthenticatedPerfectLink {
     private final DHManager dhManager;
     
     // Message tracking
-    private final Map<Integer, AtomicLong> nextSeqNumbers;  // Per destination
+    private final Map<String, AtomicLong> nextSeqNumbers;  // Per destination
     private final Map<MessageKey, Long> deliveredMessages;  // For deduplication (with timestamp)
     private final Map<Long, PendingMessage> pendingMessages;  // Awaiting ACK
-    private final Map<Integer, Long> lastHeartbeat;  // For failure detection
+    private final Map<String, Long> lastHeartbeat;  // For failure detection
     
     // Threading
     private final ExecutorService executor;
@@ -58,10 +57,10 @@ public class AuthenticatedPerfectLink {
      * Unique key for message deduplication
      */
     private static class MessageKey {
-        final int senderId;
+        final String senderId;
         final long seqNum;
         
-        MessageKey(int senderId, long seqNum) {
+        MessageKey(String senderId, long seqNum) {
             this.senderId = senderId;
             this.seqNum = seqNum;
         }
@@ -76,7 +75,7 @@ public class AuthenticatedPerfectLink {
         
         @Override
         public int hashCode() {
-            return 31 * senderId + (int) (seqNum ^ (seqNum >>> 32));
+            return 31 * Integer.valueOf(senderId.charAt(1)) + (int) (seqNum ^ (seqNum >>> 32));
         }
         
         @Override
@@ -160,7 +159,7 @@ public class AuthenticatedPerfectLink {
         this.receiveQueue = new LinkedBlockingQueue<>();
         
         // Initialize sequence numbers and heartbeats for all peers
-        for (Integer peerId : systemConfig.getPeers().keySet()) {
+        for (String peerId : systemConfig.getPeers().keySet()) {
             nextSeqNumbers.put(peerId, new AtomicLong(0));
             lastHeartbeat.put(peerId, System.currentTimeMillis());
         }
@@ -181,7 +180,6 @@ public class AuthenticatedPerfectLink {
         
         // Start maintenance tasks
         startRetransmissionChecker();
-        //startHeartbeatSender();
         startCleanupTask();
         startFailureDetector();
         
@@ -305,7 +303,7 @@ public class AuthenticatedPerfectLink {
     /**
      * Send acknowledgment for DH messages
      */
-    private void sendAckDH(int destinationId, long ackedSeqNum) {
+    private void sendAckDH(String destinationId, long ackedSeqNum) {
         try {
             ProcessId dest = systemConfig.getPeers().get(destinationId);
             if (dest == null) return;
@@ -323,6 +321,8 @@ public class AuthenticatedPerfectLink {
                 dos.write(data);
                 dos.writeInt(0);  // hmac does not exist yet
             }
+
+            // TODO ack DH is supposed to use digital signature (not HMAC but something)
             
             sendPacket(baos.toByteArray(), dest);
             
@@ -335,7 +335,7 @@ public class AuthenticatedPerfectLink {
     /**
      * Send acknowledgment
      */
-    private void sendAck(int destinationId, long ackedSeqNum) {
+    private void sendAck(String destinationId, long ackedSeqNum) {
         try {
             ProcessId dest = systemConfig.getPeers().get(destinationId);
             if (dest == null) return;
@@ -355,8 +355,6 @@ public class AuthenticatedPerfectLink {
             }
 
             byte[] hmac = CryptoUtils.generateHmac(data, sharedKey);
-            // byte[] dataHash = CryptoUtils.hash(data);
-            // byte[] signature = CryptoUtils.sign(dataHash, systemConfig.getPrivateKey());
             
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
             try (DataOutputStream dos = new DataOutputStream(baos)) {
@@ -429,20 +427,15 @@ public class AuthenticatedPerfectLink {
                 switch (msgType) {
                     case HELLO:
                     case PUBLIC_KEY:
-                        System.out.println("entrou");
                         handleDHMessagePacket(message, data);
-                        System.out.println("passou");
                         sendAckDH(message.getSenderId(), message.getSequenceNumber());
-                        System.out.println("saiu do send ack");
                         break; 
-                    
                     case ACK_DH:
                         handleDHAck(message);
                         break;
                 }
                 return;
             }
-
             
             // Check for duplicate
             MessageKey key = new MessageKey(message.getSenderId(), message.getSequenceNumber());
@@ -510,11 +503,9 @@ public class AuthenticatedPerfectLink {
             try {
                 ReceivedMessage received = receiveQueue.poll(100, TimeUnit.MILLISECONDS);
                 if (received != null) {
-                    // Handle ACKs specially
                     if (received.message instanceof AcknowledgmentMessage) {
                         handleAck((AcknowledgmentMessage) received.message);
                     } else {
-                        // Deliver to upper layer
                         messageHandler.onMessage(received.message, received.sender);
                     }
                 }
@@ -539,7 +530,6 @@ public class AuthenticatedPerfectLink {
         }
     }
 
-        
     /**
      * Handle acknowledgment DH message
      */
@@ -611,41 +601,6 @@ public class AuthenticatedPerfectLink {
     }
     
     /**
-     * Start heartbeat sender
-     */
-    // private void startHeartbeatSender() {
-    //     scheduler.scheduleAtFixedRate(() -> {
-    //         try {
-    //             sendHeartbeat();
-    //         } catch (Exception e) {
-    //             LOGGER.log(Level.WARNING, "Error sending heartbeat", e);
-    //         }
-    //     }, systemConfig.getHeartbeatIntervalMs(), systemConfig.getHeartbeatIntervalMs(), TimeUnit.MILLISECONDS);
-    // }
-    
-    /**
-     * Send heartbeat to all peers
-     */
-    // private void sendHeartbeat() {
-    //     if (!running) return;
-        
-    //     for (ProcessId peer : systemConfig.getPeers().values()) {
-    //         if (peer.getId() == systemConfig.getLocalProcess().getId()) continue;
-
-    //         boolean hasSymmetricKey = systemConfig.getSymmetricKeys().containsKey(peer.getId());
-    //         if (!hasSymmetricKey) continue; // only send if shared key already exists
-            
-    //         try {
-    //             long seqNum = getNextSequenceNumber(peer.getId());
-    //             Message heartbeat = new HeartbeatMessage(systemConfig.getLocalProcess().getId(), seqNum);
-    //             send(heartbeat, peer);  // reutiliza o método send existente
-    //         } catch (Exception e) {
-    //             LOGGER.log(Level.WARNING, "Failed to send heartbeat to " + peer.getId(), e);
-    //         }
-    //     }
-    // }
-    
-    /**
      * Start failure detector
      */
     private void startFailureDetector() {
@@ -664,8 +619,8 @@ public class AuthenticatedPerfectLink {
     public void checkFailures() {
         long now = System.currentTimeMillis();
         
-        for (Map.Entry<Integer, Long> entry : lastHeartbeat.entrySet()) {
-            int peerId = entry.getKey();
+        for (Map.Entry<String, Long> entry : lastHeartbeat.entrySet()) {
+            String peerId = entry.getKey();
             long lastSeen = entry.getValue();
             
             if (peerId != systemConfig.getLocalId() && 
@@ -716,9 +671,6 @@ public class AuthenticatedPerfectLink {
         dhManager.startExchangesWithAllPeers();
 
         while (systemConfig.getSymmetricKeys().size() < systemConfig.getQuorumSize() ) {
-            // if (System.currentTimeMillis() > systemConfig.getFailureDetectionTimeoutMs()) {
-            //     throw new RuntimeException("Timeout waiting for DH quorum.");
-            // }
             try { Thread.sleep(100); } catch (Exception e) {}
         }
     }
@@ -726,9 +678,8 @@ public class AuthenticatedPerfectLink {
     /**
      * Get next sequence number for a destination
      */
-    public long getNextSequenceNumber(int destinationId) {
-        return nextSeqNumbers.computeIfAbsent(destinationId, k -> new AtomicLong(0))
-                             .incrementAndGet();
+    public long getNextSequenceNumber(String destinationId) {
+        return nextSeqNumbers.computeIfAbsent(destinationId, k -> new AtomicLong(0)).incrementAndGet();
     }
     
     /**
@@ -742,29 +693,29 @@ public class AuthenticatedPerfectLink {
         }
     }
     
-    /**
-     * Check if peer is alive
-     */
-    public boolean isPeerAlive(int peerId) {
-        Long last = lastHeartbeat.get(peerId);
-        return last != null && (System.currentTimeMillis() - last) < systemConfig.getFailureDetectionTimeoutMs();
-    }
+    // /**
+    //  * Check if peer is alive
+    //  */
+    // public boolean isPeerAlive(int peerId) {
+    //     Long last = lastHeartbeat.get(peerId);
+    //     return last != null && (System.currentTimeMillis() - last) < systemConfig.getFailureDetectionTimeoutMs();
+    // }
     
-    /**
-     * Get all alive peers
-     */
-    public Set<Integer> getAlivePeers() {
-        Set<Integer> alive = new HashSet<>();
-        long now = System.currentTimeMillis();
+    // /**
+    //  * Get all alive peers
+    //  */
+    // public Set<Integer> getAlivePeers() {
+    //     Set<Integer> alive = new HashSet<>();
+    //     long now = System.currentTimeMillis();
         
-        for (Map.Entry<Integer, Long> entry : lastHeartbeat.entrySet()) {
-            if (now - entry.getValue() < systemConfig.getFailureDetectionTimeoutMs()) {
-                alive.add(entry.getKey());
-            }
-        }
+    //     for (Map.Entry<Integer, Long> entry : lastHeartbeat.entrySet()) {
+    //         if (now - entry.getValue() < systemConfig.getFailureDetectionTimeoutMs()) {
+    //             alive.add(entry.getKey());
+    //         }
+    //     }
         
-        return alive;
-    }
+    //     return alive;
+    // }
     
     /**
      * Close the link
@@ -802,6 +753,6 @@ public class AuthenticatedPerfectLink {
     
     // Getters
     public ProcessId getLocalProcess() { return systemConfig.getLocalProcess(); }
-    public Map<Integer, ProcessId> getPeers() { return Collections.unmodifiableMap(systemConfig.getPeers()); }
+    public Map<String, ProcessId> getPeers() { return Collections.unmodifiableMap(systemConfig.getPeers()); }
     public boolean isRunning() { return running; }
 }

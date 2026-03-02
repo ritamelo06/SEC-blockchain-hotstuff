@@ -19,7 +19,7 @@ public class DHManager {
     
     private final SystemConfig systemConfig;
     private final AuthenticatedPerfectLink link;
-    private final Map<Integer, DHState> dhStates = new ConcurrentHashMap<>();
+    private final Map<String, DHState> dhStates = new ConcurrentHashMap<>();
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
     private final int dhTimeoutMs;
 
@@ -28,7 +28,7 @@ public class DHManager {
         this.link = link;
         this.dhTimeoutMs = systemConfig.getDhTimeoutMs(); 
 
-        for (Integer peerId : systemConfig.getPeers().keySet()) {
+        for (String peerId : systemConfig.getPeers().keySet()) {
             if (peerId != systemConfig.getLocalId()) {
                 try {
                     dhStates.put(peerId, new DHState(peerId));
@@ -41,7 +41,7 @@ public class DHManager {
         //scheduler.scheduleAtFixedRate(this::checkTimeouts, dhTimeoutMs, dhTimeoutMs, TimeUnit.MILLISECONDS);
     }
 
-    public void startExchangeWithPeer(int peerId) {
+    public void startExchangeWithPeer(String peerId) {
         DHState state = dhStates.get(peerId);
 
         // check if peer unknown or DH already done
@@ -67,7 +67,7 @@ public class DHManager {
     }
 
     public void handleDHMessage(DHMessage msg, ProcessId sender) {
-        int senderId = sender.getId();
+        String senderId = sender.getId();
         DHState state = dhStates.get(senderId);
 
         if (state == null) { 
@@ -85,7 +85,7 @@ public class DHManager {
         }
     }
 
-    private void handleHelloMsg(int senderId, DHMessage msg) {
+    private void handleHelloMsg(String senderId, DHMessage msg) {
         DHState state = dhStates.get(senderId);
         
         try {
@@ -120,7 +120,7 @@ public class DHManager {
         }
     }
 
-    private void handlePublicKeyMsg(int senderId, DHMessage msg) {
+    private void handlePublicKeyMsg(String senderId, DHMessage msg) {
         DHState state = dhStates.get(senderId);
         
         try {
@@ -145,7 +145,7 @@ public class DHManager {
         }
     }
 
-    private void computeSecretIfReady(int peerId) {
+    private void computeSecretIfReady(String peerId) {
         DHState state = dhStates.get(peerId);
         if (state.hasPeerPublicKey() && !state.isComplete()) {
             try {
@@ -173,9 +173,13 @@ public class DHManager {
     // }
 
     public void startExchangesWithAllPeers() {
-        for (Integer peerId : dhStates.keySet()) {
+        
+        for (String peerId : dhStates.keySet()) {
+
             // if DH hasn't been done for a peer with lower Id
-            if (!systemConfig.hasSymmetricKey(peerId) && peerId < systemConfig.getLocalId()) {
+            if (!systemConfig.hasSymmetricKey(peerId) && 
+            Integer.valueOf(peerId.charAt(1)) < Integer.valueOf(systemConfig.getLocalId().charAt(1))) {
+
                 startExchangeWithPeer(peerId);
             }
         }

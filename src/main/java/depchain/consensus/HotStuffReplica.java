@@ -63,7 +63,7 @@ public class HotStuffReplica {
 
     private BlockchainService blockchain; // For Step 6
     
-    public HotStuffReplica(int replicaId) {
+    public HotStuffReplica(String replicaId) {
 
         this.messageHandler = new MessageHandler() {
             @Override
@@ -78,7 +78,7 @@ public class HotStuffReplica {
             }
             
             @Override
-            public void onPeerSuspected(int peerId, long lastSeen) {
+            public void onPeerSuspected(String peerId, long lastSeen) {
                 System.out.println("Peer " + peerId + " suspected faulty");
                 //handlePeerSuspected(peerId, lastSeen);
             }
@@ -99,7 +99,7 @@ public class HotStuffReplica {
 
     public static void main(String[] args) {
 
-        HotStuffReplica hotStuffReplica = new HotStuffReplica(Integer.parseInt(args[0]));
+        HotStuffReplica hotStuffReplica = new HotStuffReplica(args[0]);
         hotStuffReplica.start();
     }
 
@@ -161,7 +161,7 @@ public class HotStuffReplica {
     private void setLeaderForView(long view) {
         int size = systemConfig.getPeers().size();
         int leaderId = (int) ((view - 1) % size) + 1;
-        currentLeader = systemConfig.getPeers().get(leaderId);
+        currentLeader = systemConfig.getPeers().get("P" + String.valueOf(leaderId));
     }
     
     private void startLeader() {
@@ -443,7 +443,7 @@ public class HotStuffReplica {
         long viewNumber = first.getViewNumber();
         byte[] blockHash = first.getBlockHash();
 
-        Map<Integer, byte[]> signatures = new HashMap<>();
+        Map<String, byte[]> signatures = new HashMap<>();
         for (VoteMessage v : votes)
             signatures.put(v.getSenderId(), v.getPartialSig());
 

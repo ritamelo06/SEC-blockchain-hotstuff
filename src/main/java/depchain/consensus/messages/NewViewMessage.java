@@ -10,7 +10,7 @@ public class NewViewMessage extends ConsensusMessage {
 
     private final QuorumCertificate prepareQC;
     
-    public NewViewMessage(int senderId, long viewNumber, QuorumCertificate prepareQC) {
+    public NewViewMessage(String senderId, long viewNumber, QuorumCertificate prepareQC) {
         super(senderId, viewNumber, MessageType.CONSENSUS_NEW_VIEW);
         this.prepareQC = prepareQC;
     }

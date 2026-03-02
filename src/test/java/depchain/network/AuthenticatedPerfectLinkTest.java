@@ -1,5 +1,6 @@
 package depchain.network;
 
+import depchain.config.SystemConfig;
 import depchain.crypto.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.parallel.Execution;
@@ -15,6 +16,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -23,42 +25,44 @@ import static org.mockito.Mockito.*;
 class AuthenticatedPerfectLinkTest {
     
     private static final int TEST_TIMEOUT = 5000;
-    private Map<Integer, ProcessId> allPeers;  // All peers including self
-    private Map<Integer, ProcessId> peerMap;   // Peers excluding self
+    private Map<String, ProcessId> allPeers;  // All peers including self
+    private Map<String, ProcessId> peerMap;   // Peers excluding self
     private KeyPair keyPair;
-    private Map<Integer, PublicKey> publicKeys;
+    private Map<String, PublicKey> publicKeys;
     private MessageHandler mockHandler;
+    private SystemConfig mockSystemConfig;
     
     @BeforeEach
     void setUp() throws Exception {
         // Create all peers
         allPeers = new ConcurrentHashMap<>();
-        allPeers.put(1, new ProcessId(1, InetAddress.getByName("localhost"), 8011, "Node1"));
-        allPeers.put(2, new ProcessId(2, InetAddress.getByName("localhost"), 8012, "Node2"));
-        allPeers.put(3, new ProcessId(3, InetAddress.getByName("localhost"), 8013, "Node3"));
+        allPeers.put("1", new ProcessId("1", InetAddress.getByName("localhost"), 8011));
+        allPeers.put("2", new ProcessId("2", InetAddress.getByName("localhost"), 8012));
+        allPeers.put("3", new ProcessId("3", InetAddress.getByName("localhost"), 8013));
         
         // Create peer map for node1 (excluding self)
         peerMap = new ConcurrentHashMap<>();
-        peerMap.put(2, allPeers.get(2));
-        peerMap.put(3, allPeers.get(3));
+        peerMap.put("2", allPeers.get(2));
+        peerMap.put("3", allPeers.get(3));
         
         // Generate keys
         keyPair = CryptoUtils.generateKeyPair();
         publicKeys = new ConcurrentHashMap<>();
-        publicKeys.put(1, keyPair.getPublic());
-        publicKeys.put(2, keyPair.getPublic()); // For testing, use same key
-        publicKeys.put(3, keyPair.getPublic());
+        publicKeys.put("1", keyPair.getPublic());
+        publicKeys.put("2", keyPair.getPublic()); // For testing, use same key
+        publicKeys.put("3", keyPair.getPublic());
         
         // Create mock
         mockHandler = mock(MessageHandler.class);
+        mockSystemConfig = mock(SystemConfig.class);
     }
     
     @Test
     @DisplayName("Should send and receive message successfully")
     void testSendReceive() throws Exception {
         // links with different ports
-        AuthenticatedPerfectLink link1 = createLink(1, 8011);
-        AuthenticatedPerfectLink link2 = createLink(2, 8012);
+        AuthenticatedPerfectLink link1 = createLink("1", 8011);
+        AuthenticatedPerfectLink link2 = createLink("2", 8012);
         
         try {
             CountDownLatch latch = new CountDownLatch(1);
@@ -86,7 +90,7 @@ class AuthenticatedPerfectLinkTest {
                 }
                 
                 @Override 
-                public void onPeerSuspected(int p, long l) {
+                public void onPeerSuspected(String p, long l) {
                     System.out.println("Peer suspected: " + p);
                 }
             };
@@ -104,8 +108,8 @@ class AuthenticatedPerfectLinkTest {
             assertNotNull(destNode2, "Destination node2 should not be null");
             
             // Send message from node1 to node2
-            long seqNum = link1.getNextSequenceNumber(2);
-            TestMessage msg = new TestMessage(1, seqNum, "Hello");
+            long seqNum = link1.getNextSequenceNumber("2");
+            TestMessage msg = new TestMessage("1", seqNum, "Hello");
             
             System.out.println("Node1 sending message to Node2 at port " + destNode2.getPort());
             link1.send(msg, destNode2);
@@ -125,7 +129,7 @@ class AuthenticatedPerfectLinkTest {
     @Test
     @DisplayName("Should detect duplicate messages")
     void testDuplicateDetection() throws Exception {
-        AuthenticatedPerfectLink link = createLink(1, 8021);
+        AuthenticatedPerfectLink link = createLink("1", 8021);
         
         try {
             // Access private method
@@ -134,7 +138,7 @@ class AuthenticatedPerfectLinkTest {
             processMethod.setAccessible(true);
             
             // Create a test packet with duplicate message
-            TestMessage msg = new TestMessage(2, 100, "Test");
+            TestMessage msg = new TestMessage("2", 100, "Test");
             byte[] data = msg.serialize();
             byte[] hash = CryptoUtils.hash(data);
             byte[] signature = CryptoUtils.sign(hash, keyPair.getPrivate());
@@ -168,7 +172,7 @@ class AuthenticatedPerfectLinkTest {
     @Test
     @DisplayName("Should detect peer timeout")
     void testFailureDetection() throws Exception {
-        AuthenticatedPerfectLink link = createLink(1, 8031);
+        AuthenticatedPerfectLink link = createLink("1", 8031);
         
         try {
             // Access private fields and methods
@@ -187,7 +191,7 @@ class AuthenticatedPerfectLinkTest {
             checkMethod.invoke(link);
             
             // Verify peer was suspected
-            verify(mockHandler, atMost(1)).onPeerSuspected(eq(2), anyLong());
+            verify(mockHandler, atMost(1)).onPeerSuspected(eq("2"), anyLong());
             
         } finally {
             if (link != null) link.close();
@@ -197,7 +201,7 @@ class AuthenticatedPerfectLinkTest {
     @Test
     @DisplayName("Should handle send failure after max retries")
     void testSendFailure() throws Exception {
-        AuthenticatedPerfectLink link = createLink(1, 8041);
+        AuthenticatedPerfectLink link = createLink("1", 8041);
         
         try {
             // Create a simple serializable message
@@ -206,15 +210,15 @@ class AuthenticatedPerfectLinkTest {
                 private static final long serialVersionUID = 1L;
                 private final String data;
                 
-                SimpleTestMessage(int senderId, long seqNum, String data) {
+                SimpleTestMessage(String senderId, long seqNum, String data) {
                     super(senderId, seqNum, Message.MessageType.CLIENT_REQUEST);
                     this.data = data;
                 }
             }
             
             // Send to a non-existent port (should fail after retries)
-            SimpleTestMessage msg = new SimpleTestMessage(1, 888, "Test");
-            ProcessId deadPeer = new ProcessId(99, InetAddress.getByName("localhost"), 9999, "Dead");
+            SimpleTestMessage msg = new SimpleTestMessage("1", 888, "Test");
+            ProcessId deadPeer = new ProcessId("99", InetAddress.getByName("localhost"), 9999);
             
             // Send message
             link.send(msg, deadPeer);
@@ -231,11 +235,11 @@ class AuthenticatedPerfectLinkTest {
     @Test
     @DisplayName("Should broadcast to all peers")
     void testBroadcast() throws Exception {
-        AuthenticatedPerfectLink link = createLink(1, 8051);
+        AuthenticatedPerfectLink link = createLink("1", 8051);
         
         try {
             // Create message
-            TestMessage msg = new TestMessage(1, 100, "Broadcast");
+            TestMessage msg = new TestMessage("1", 100, "Broadcast");
             
             // Broadcast
             link.broadcast(msg);
@@ -254,12 +258,12 @@ class AuthenticatedPerfectLinkTest {
     @Test
     @DisplayName("Should get next sequence number")
     void testGetNextSequenceNumber() throws Exception {
-        AuthenticatedPerfectLink link = createLink(1, 8061);
+        AuthenticatedPerfectLink link = createLink("1", 8061);
         
         try {
-            long seq1 = link.getNextSequenceNumber(2);
-            long seq2 = link.getNextSequenceNumber(2);
-            long seq3 = link.getNextSequenceNumber(3);
+            long seq1 = link.getNextSequenceNumber("2");
+            long seq2 = link.getNextSequenceNumber("2");
+            long seq3 = link.getNextSequenceNumber("3");
             
             assertEquals(1, seq1);
             assertEquals(2, seq2);
@@ -270,23 +274,22 @@ class AuthenticatedPerfectLinkTest {
         }
     }
     
-    private AuthenticatedPerfectLink createLink(int id, int port) throws Exception {
+    private AuthenticatedPerfectLink createLink(String id, int port) throws Exception {
         ProcessId process = allPeers.get(id);
         if (process == null) {
-            process = new ProcessId(id, InetAddress.getByName("localhost"), port, "Node" + id);
+            process = new ProcessId(id, InetAddress.getByName("localhost"), port);
         }
         
         // Create a peers map for this link (exclude self)
-        Map<Integer, ProcessId> linkPeers = new ConcurrentHashMap<>();
-        for (Map.Entry<Integer, ProcessId> entry : allPeers.entrySet()) {
+        Map<String, ProcessId> linkPeers = new ConcurrentHashMap<>();
+        for (Map.Entry<String, ProcessId> entry : allPeers.entrySet()) {
             if (entry.getKey() != id) {
                 linkPeers.put(entry.getKey(), entry.getValue());
             }
         }
         
         return new AuthenticatedPerfectLink(
-            process, linkPeers, keyPair.getPrivate(), publicKeys,
-            mockHandler, port, 500, 3, 1000, 3000
+            mockSystemConfig, mockHandler
         );
     }
     
@@ -295,7 +298,7 @@ class AuthenticatedPerfectLinkTest {
         private static final long serialVersionUID = 1L;
         private final String content;
         
-        TestMessage(int senderId, long seqNum, String content) {
+        TestMessage(String senderId, long seqNum, String content) {
             super(senderId, seqNum, Message.MessageType.CLIENT_REQUEST);
             this.content = content;
         }

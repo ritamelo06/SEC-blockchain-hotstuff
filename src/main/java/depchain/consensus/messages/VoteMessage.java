@@ -14,7 +14,7 @@ public class VoteMessage extends ConsensusMessage {
     private byte[] partialSig;
     byte[] blockHash;
 
-    public VoteMessage(int senderId, long viewNumber, MessageType type, //QuorumCertificate justify, 
+    public VoteMessage(String senderId, long viewNumber, MessageType type, //QuorumCertificate justify, 
         byte[] blockHash) {
         super(senderId, viewNumber, type);
         //this.justify = justify;

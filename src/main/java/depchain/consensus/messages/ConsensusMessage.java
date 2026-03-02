@@ -8,7 +8,7 @@ public abstract class ConsensusMessage extends Message {
 
     private final long viewNumber;
 
-    public ConsensusMessage(int senderId, long viewNumber, MessageType type) {
+    public ConsensusMessage(String senderId, long viewNumber, MessageType type) {
         super(senderId, type);
         this.viewNumber = viewNumber;
     }

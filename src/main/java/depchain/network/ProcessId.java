@@ -9,26 +9,19 @@ import java.util.Objects;
  * Identifies each node in the system.
  */
 public class ProcessId {
-    private final int id;
+    private final String id;
     private final InetAddress address;
     private final int port;
-    private final String name;
     
-    public ProcessId(int id, InetAddress address, int port, String name) {
+    public ProcessId(String id, InetAddress address, int port) {
         this.id = id;
         this.address = address;
         this.port = port;
-        this.name = name;
     }
     
-    public ProcessId(int id, InetAddress address, int port) {
-        this(id, address, port, "Node-" + id);
-    }
-    
-    public int getId() { return id; }
+    public String getId() { return id; }
     public InetAddress getAddress() { return address; }
     public int getPort() { return port; }
-    public String getName() { return name; }
     
     /**
      * Get socket address for network connections
@@ -52,6 +45,6 @@ public class ProcessId {
     
     @Override
     public String toString() {
-        return String.format("%s[id=%d, %s:%d]", name, id, address.getHostAddress(), port);
+        return String.format("ProcessId[id=%d, %s:%d]", id, address.getHostAddress(), port);
     }
 }

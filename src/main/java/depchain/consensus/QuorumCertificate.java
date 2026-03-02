@@ -24,10 +24,10 @@ public class QuorumCertificate implements Serializable {
      * Key   = replica ID
      * Value = that replica's signature over (type, viewNumber, block hash)
      */
-    private final Map<Integer, byte[]> signatures;
+    private final Map<String, byte[]> signatures;
 
     public QuorumCertificate(MessageType type, long viewNumber, byte[] blockHash,
-                             Map<Integer, byte[]> signatures) {
+                             Map<String, byte[]> signatures) {
         this.type       = type;
         this.viewNumber = viewNumber;
         this.blockHash       = blockHash;
@@ -38,7 +38,7 @@ public class QuorumCertificate implements Serializable {
     public long getViewNumber() { return viewNumber; }
     public byte[] getBlockHash() { return blockHash; }
 
-    public Map<Integer, byte[]> getSignatures() {
+    public Map<String, byte[]> getSignatures() {
         return Collections.unmodifiableMap(signatures);
     }
 
