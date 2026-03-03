@@ -3,7 +3,6 @@ package depchain.blockchain;
 import depchain.config.SystemConfig;
 import depchain.consensus.QuorumCertificate;
 import depchain.consensus.messages.PrepareMessage;
-import java.util.logging.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -65,7 +64,7 @@ public class BlockchainService {
         if (qc == null) return false;
         
         // Verify signatures
-        Map<Integer, byte[]> signatures = qc.getSignatures();
+        Map<String, byte[]> signatures = qc.getSignatures();
         if (signatures.size() < systemConfig.getQuorumSize()) {
             LOGGER.warning("QC has insufficient signatures: " + signatures.size());
             return false;
@@ -83,8 +82,8 @@ public class BlockchainService {
         
         // Verify each signature
         int validSigs = 0;
-        for (Map.Entry<Integer, byte[]> entry : signatures.entrySet()) {
-            int replicaId = entry.getKey();
+        for (Map.Entry<String, byte[]> entry : signatures.entrySet()) {
+            String replicaId = entry.getKey();
             byte[] signature = entry.getValue();
             
             PublicKey pubKey = systemConfig.getPublicKeys().get(replicaId);
