@@ -17,13 +17,13 @@ import depchain.blockchain.Block;
 import depchain.blockchain.BlockchainService;
 import depchain.config.SystemConfig;
 import depchain.consensus.messages.CommitMessage;
-import depchain.consensus.messages.ConsensusMessage;
 import depchain.consensus.messages.DecideMessage;
 import depchain.consensus.messages.NewViewMessage;
 import depchain.consensus.messages.PreCommitMessage;
 import depchain.consensus.messages.PrepareMessage;
 import depchain.consensus.messages.VoteMessage;
 import depchain.crypto.CryptoUtils;
+import depchain.crypto.diffiehellman.DHMessage;
 import depchain.network.AuthenticatedPerfectLink;
 import depchain.network.Message;
 import depchain.network.Message.MessageType;
@@ -53,7 +53,8 @@ public class HotStuffReplica {
         MessageType.CONSENSUS_DECIDE,
         MessageType.CONSENSUS_VOTE_PREPARE,
         MessageType.CONSENSUS_VOTE_PRE_COMMIT,
-        MessageType.CONSENSUS_VOTE_COMMIT
+        MessageType.CONSENSUS_VOTE_COMMIT,
+        MessageType.DH_KEY_EXCHANGE
     );
     private final Map<MessageType, BlockingQueue<Message>> messageStore = new EnumMap<>(MessageType.class);
 
@@ -86,7 +87,7 @@ public class HotStuffReplica {
 
         try {
             this.systemConfig = new SystemConfig(replicaId);
-            this.blockchain = new BlockchainService(systemConfig);
+            //this.blockchain = new BlockchainService(systemConfig);
             this.link = new AuthenticatedPerfectLink(systemConfig, this.messageHandler);
 
             for (MessageType t : CONSENSUS_TYPES) 
@@ -103,9 +104,15 @@ public class HotStuffReplica {
         hotStuffReplica.start();
     }
 
+    private void runDiffieHellman() {
+        link.diffieHellman();
+        DHMessage dhMessage = (DHMessage)waitForMessage(MessageType.DH_KEY_EXCHANGE);
+        link.handleDHMessage(dhMessage);
+    }
+
     private void start() {
         // Use Diffie-Hellman to establish shared keys with peers
-        link.diffieHellman();
+        runDiffieHellman();
 
         // for curView ← 1, 2, 3, . . . do
         // while (true) {
@@ -147,10 +154,11 @@ public class HotStuffReplica {
             case CONSENSUS_VOTE_COMMIT:
                 handleVote((VoteMessage) msg, sender);
                 break;
+            case DH_KEY_EXCHANGE:
+                handleDHMessage((DHMessage) msg, sender);
+                break;
             case CLIENT_REQUEST:
                 pendingCommands.offer(((PayloadMessage) msg).getPayload());
-                break;
-            default:
                 break;
         }
     }
@@ -347,11 +355,11 @@ public class HotStuffReplica {
         }
     }
     
-    private ConsensusMessage waitForMessage(MessageType type) {
+    private Message waitForMessage(MessageType type) {
         try {
             Message msg = messageStore.get(type)
                 .poll(VIEW_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-            return (ConsensusMessage)msg;
+            return (Message)msg;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
@@ -434,6 +442,10 @@ public class HotStuffReplica {
     private void handleDecide(DecideMessage msg, ProcessId sender) {
         if (isLeader(sender) && msg.getViewNumber() == currentView)
             messageStore.get(MessageType.CONSENSUS_DECIDE).offer(msg);
+    }
+
+    private void handleDHMessage(DHMessage msg, ProcessId sender) {
+        messageStore.get(MessageType.DH_KEY_EXCHANGE).offer(msg);
     }
     
     private QuorumCertificate createQC(List<VoteMessage> votes) { // TODO make this use TS

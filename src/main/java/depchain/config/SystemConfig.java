@@ -61,10 +61,10 @@ public class SystemConfig {
         
         this.publicKeys = new HashMap<>();
         for (String pid : peers.keySet()) {
-            publicKeys.put(pid, CryptoUtils.readRsaPublicKey(keyDir + props.getProperty("key.public." + id)));
+            publicKeys.put(pid, CryptoUtils.readRsaPublicKey(keyDir + props.getProperty("key.public." + pid)));
         }
         for (String pid : clients.keySet()) {
-            publicKeys.put(pid, CryptoUtils.readRsaPublicKey(keyDir + props.getProperty("key.public." + id)));
+            publicKeys.put(pid, CryptoUtils.readRsaPublicKey(keyDir + props.getProperty("key.public." + pid)));
         }
 
         this.localProcess = peers.get(id) == null ? clients.get(id) : peers.get(id);
@@ -78,6 +78,7 @@ public class SystemConfig {
         this.faultyPeers = Integer.parseInt(props.getProperty("n.faulty.peers"));
         this.quorumSize = 2 * this.faultyPeers + 1;
         this.symmetricKeys = new ConcurrentHashMap<>();
+
     }
     
     public boolean hasSymmetricKey(String peerId) {

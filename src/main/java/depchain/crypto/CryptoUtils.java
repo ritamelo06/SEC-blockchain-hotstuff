@@ -47,10 +47,10 @@ public class CryptoUtils {
             signature.initSign(privateKey);
             signature.update(data);
             return signature.sign();
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Failed to sign data");
+        } catch (NoSuchAlgorithmException | InvalidKeyException | SignatureException e) {
+            LOGGER.log(Level.SEVERE, "Cryptographic failure during signing", e);
+            return null; 
         }
-        return null;
     }
     
     /**
@@ -62,13 +62,14 @@ public class CryptoUtils {
             signature.initVerify(publicKey);
             signature.update(data);
             return signature.verify(signatureBytes);
+        } catch (NoSuchAlgorithmException | InvalidKeyException | SignatureException e) {
+            // Log the actual cause and correct the action description
+            LOGGER.log(Level.SEVERE, "Security exception during signature verification", e);
         } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Failed to sign data");
+            LOGGER.log(Level.SEVERE, "Unexpected error during verification", e);
         }
         return false;
-        
     }
-
     /**
      * Verify HMAC with symmetric key
      */

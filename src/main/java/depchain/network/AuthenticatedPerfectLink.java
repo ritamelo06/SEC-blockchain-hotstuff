@@ -187,15 +187,6 @@ public class AuthenticatedPerfectLink {
     }
     
     /**
-     * Simplified constructor with defaults
-     */
-    // public AuthenticatedPerfectLink(
-    //         SystemConfig systemConfig,
-    //         MessageHandler messageHandler) throws SocketException {
-    //     this(systemConfig, messageHandler, 1000, 3, 1000, 5000);
-    // }
-    
-    /**
      * Send message to specific peer
      */
     public void send(Message message, ProcessId destination) {
@@ -255,21 +246,21 @@ public class AuthenticatedPerfectLink {
             dos.writeInt(data.length);
             dos.write(data);
             
-            if (message instanceof DHMessage) {
-                // DH messages dont have HMAC
-                dos.writeInt(0);  // HMAC length = 0
-            } else {
-                // Normal messages need symmetric key
+            if (message instanceof DHMessage) { // DH messages use digital signature
+
+                byte[] digitalSignature = CryptoUtils.sign(data, systemConfig.getPrivateKey());
+                dos.writeInt(digitalSignature.length);
+                dos.write(digitalSignature);
+                
+            } else { // default communication messages need symmetric key
+
                 if (sharedKey == null) {
                     LOGGER.warning("Cannot send " + message.getType() + " to " + destination.getId() + 
                                 ": no symmetric key (DH not completed)");
                     // notifySendFailure(message, destination, "No symmetric key"); ???
                     return;
                 }
-                
                 byte[] hmac = CryptoUtils.generateHmac(data, sharedKey);
-                // byte[] dataHash = CryptoUtils.hash(data);
-                // byte[] signature = CryptoUtils.sign(dataHash, systemConfig.getPrivateKey());
                 dos.writeInt(hmac.length);
                 dos.write(hmac);
             }
@@ -301,29 +292,30 @@ public class AuthenticatedPerfectLink {
     }
     
     /**
-     * Send acknowledgment for DH messages
+     * Send acknowledgment for messages that use digital signature
      */
-    private void sendAckDH(String destinationId, long ackedSeqNum) {
+    private void sendAckDS(String destinationId, long ackedSeqNum) {
         try {
             ProcessId dest = systemConfig.getPeers().get(destinationId);
             if (dest == null) return;
             
             long seqNum = getNextSequenceNumber(destinationId);
-            Message ackDh = new DHMessage(
+            DHMessage ack = new DHMessage(
                 systemConfig.getLocalProcess().getId(), seqNum, ackedSeqNum
             );
             
-            byte[] data = ackDh.serialize();
+            byte[] data = ack.serialize();
+
+            byte[] digitalSignature = CryptoUtils.sign(data, systemConfig.getPrivateKey());
                     
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
             try (DataOutputStream dos = new DataOutputStream(baos)) {
                 dos.writeInt(data.length);
                 dos.write(data);
-                dos.writeInt(0);  // hmac does not exist yet
+                dos.writeInt(digitalSignature.length);
+                dos.write(digitalSignature);
             }
 
-            // TODO ack DH is supposed to use digital signature (not HMAC but something)
-            
             sendPacket(baos.toByteArray(), dest);
             
         } catch (Exception e) {
@@ -333,7 +325,7 @@ public class AuthenticatedPerfectLink {
 
 
     /**
-     * Send acknowledgment
+     * Send acknowledgment for messages that use HMAC (default)
      */
     private void sendAck(String destinationId, long ackedSeqNum) {
         try {
@@ -407,13 +399,10 @@ public class AuthenticatedPerfectLink {
             byte[] data = new byte[dataLength];
             dis.readFully(data);
 
-            int hmacLength = dis.readInt();
-            byte[] hmac = null;
-            if (hmacLength > 0) {
-                hmac = new byte[hmacLength];
-                dis.readFully(hmac);
-            }
-            
+            int integrityCheckLength = dis.readInt();
+            byte[] integrityCheck = new byte[integrityCheckLength];
+            dis.readFully(integrityCheck);
+
             // Deserialize message
             Message message = Message.deserialize(data);
             System.out.println(message.toString());
@@ -421,48 +410,53 @@ public class AuthenticatedPerfectLink {
             // Update heartbeat
             lastHeartbeat.put(message.getSenderId(), System.currentTimeMillis());
             
-            // handle DH Messages (no HMAC verification and no queueing)
-            if (message instanceof DHMessage) {
-                DHMessageType msgType = ((DHMessage)message).getDHType();
-                switch (msgType) {
-                    case HELLO:
-                    case PUBLIC_KEY:
-                        handleDHMessagePacket(message, data);
-                        sendAckDH(message.getSenderId(), message.getSequenceNumber());
-                        break; 
-                    case ACK_DH:
-                        handleDHAck(message);
-                        break;
-                }
-                return;
-            }
-            
             // Check for duplicate
             MessageKey key = new MessageKey(message.getSenderId(), message.getSequenceNumber());
             if (deliveredMessages.containsKey(key)) {
                 LOGGER.fine("🔄 Duplicate message detected: " + key);
-                // Still send ACK for duplicate (in case original ACK was lost)
-                sendAck(message.getSenderId(), message.getSequenceNumber());
+
+                if (message instanceof DHMessage) {
+                    sendAckDS(message.getSenderId(), message.getSequenceNumber());
+                } else {
+                    sendAck(message.getSenderId(), message.getSequenceNumber());
+                }
                 return;
             }
-            
-            // Verify hmac
-            SecretKey symmetricKey = systemConfig.getSymmetricKeys().get(message.getSenderId());
-            if (symmetricKey == null) {
-                LOGGER.warning("Shared key not established yet with " + message.getSenderId());
-                return;
-            }
-            
-            if (!CryptoUtils.verify(data, symmetricKey, hmac)) {
-                LOGGER.warning("❌ Invalid HMAC from " + message.getSenderId());
-                return;
+
+            if (message instanceof DHMessage) { // handle DH Messages (digital signature check)
+
+                PublicKey publicKey = systemConfig.getPublicKeys().get(message.getSenderId());
+                if (publicKey == null) {
+                    LOGGER.warning("Public key non existent with " + message.getSenderId());
+                    return;
+                }
+                if (!CryptoUtils.verify(data, integrityCheck, publicKey)) {
+                    LOGGER.warning("❌ Invalid DS from " + message.getSenderId());
+                    return;
+                }
+            } 
+            else { // handle not DH Messages (HMAC check)
+
+                SecretKey symmetricKey = systemConfig.getSymmetricKeys().get(message.getSenderId());
+                if (symmetricKey == null) {
+                    LOGGER.warning("Shared key not established yet with " + message.getSenderId());
+                    return;
+                }
+                if (!CryptoUtils.verify(data, symmetricKey, integrityCheck)) {
+                    LOGGER.warning("❌ Invalid HMAC from " + message.getSenderId());
+                    return;
+                }
             }
             
             // Mark as delivered (with timestamp for cleanup)
             deliveredMessages.put(key, System.currentTimeMillis());
             
             // Send ACK
-            sendAck(message.getSenderId(), message.getSequenceNumber());
+            if (message instanceof DHMessage && ((DHMessage)message).getDHType() != DHMessageType.ACK_DH) {
+                sendAckDS(message.getSenderId(), message.getSequenceNumber());
+            } else {
+                sendAck(message.getSenderId(), message.getSequenceNumber());
+            }
             
             // Find sender process
             ProcessId sender = systemConfig.getPeers().get(message.getSenderId());
@@ -470,7 +464,7 @@ public class AuthenticatedPerfectLink {
                 LOGGER.warning("No ProcessId found for sender " + message.getSenderId());
                 return;
             }
-            
+
             // Queue for processing
             receiveQueue.offer(new ReceivedMessage(message, sender));
 
@@ -485,14 +479,8 @@ public class AuthenticatedPerfectLink {
     /**
      * Handle diffie-hellman messages (no HMAC verification)
      */
-    private void handleDHMessagePacket(Message message, byte[] data) {
-        DHMessage dhMsg = (DHMessage) message;
-                
-        ProcessId sender = systemConfig.getPeers().get(message.getSenderId());
-        if (sender == null) { return; }
-     
-        // message goes directly to DH manager (no queueing)
-        dhManager.handleDHMessage(dhMsg, sender);
+    public void handleDHMessage(DHMessage message) {
+        dhManager.handleDHMessage(message);
     }
     
     /**
@@ -503,8 +491,10 @@ public class AuthenticatedPerfectLink {
             try {
                 ReceivedMessage received = receiveQueue.poll(100, TimeUnit.MILLISECONDS);
                 if (received != null) {
-                    if (received.message instanceof AcknowledgmentMessage) {
-                        handleAck((AcknowledgmentMessage) received.message);
+                    // ACK messages either from DH or default communications
+                    if (received.message instanceof AcknowledgmentMessage || (received.message instanceof DHMessage && 
+                        ((DHMessage)received.message).getDHType() == DHMessageType.ACK_DH)) {
+                        handleAck(received.message);
                     } else {
                         messageHandler.onMessage(received.message, received.sender);
                     }
@@ -515,32 +505,25 @@ public class AuthenticatedPerfectLink {
             }
         }
     }
-    
-    /**
-     * Handle acknowledgment message
-     */
-    private void handleAck(AcknowledgmentMessage ack) {
-        long ackedSeq = ack.getAckedSequenceNumber();
-        PendingMessage pending = pendingMessages.get(ackedSeq);
-        
-        if (pending != null && !pending.acked) {
-            pending.acked = true;
-            pendingMessages.remove(ackedSeq);
-            LOGGER.fine("✅ Received ACK for seq=" + ackedSeq + " from " + ack.getSenderId());
-        }
-    }
 
     /**
      * Handle acknowledgment DH message
      */
-    private void handleDHAck(Message dhAck) {
-        long ackedSeq = ((DHMessage)dhAck).getAckedSequenceNumber();
+    private void handleAck(Message ackMessage) {
+
+        long ackedSeq;
+        try {
+            ackedSeq = ((AcknowledgmentMessage)ackMessage).getAckedSequenceNumber();
+        } catch (Exception e) {
+            ackedSeq = ((DHMessage)ackMessage).getAckedSequenceNumber();
+        }
+
         PendingMessage pending = pendingMessages.get(ackedSeq);
         
         if (pending != null && !pending.acked) {
             pending.acked = true;
             pendingMessages.remove(ackedSeq);
-            LOGGER.fine("✅ Received DH ACK for seq=" + ackedSeq + " from " + dhAck.getSenderId());
+            LOGGER.fine("✅ Received DH ACK for seq=" + ackedSeq + " from " + ackMessage.getSenderId());
         }
     }
     

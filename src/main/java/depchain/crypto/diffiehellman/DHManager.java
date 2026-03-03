@@ -66,8 +66,8 @@ public class DHManager {
         }
     }
 
-    public void handleDHMessage(DHMessage msg, ProcessId sender) {
-        String senderId = sender.getId();
+    public void handleDHMessage(DHMessage msg) {
+        String senderId = msg.getSenderId();
         DHState state = dhStates.get(senderId);
 
         if (state == null) { 

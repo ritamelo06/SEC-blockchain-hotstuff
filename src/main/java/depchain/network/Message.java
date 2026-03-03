@@ -78,7 +78,7 @@ public abstract class Message implements Serializable {
     
     @Override
     public String toString() {
-        return String.format("Message{type=%s, sender=%d, seq=%d, time=%d}",
+        return String.format("Message{type=%s, sender=%s, seq=%d, time=%d}",
                 type, senderId, sequenceNumber, timestamp);
     }
 }
