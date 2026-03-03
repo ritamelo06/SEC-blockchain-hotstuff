@@ -5,6 +5,7 @@ import depchain.crypto.CryptoUtils;
 import depchain.crypto.diffiehellman.DHManager;
 import depchain.crypto.diffiehellman.DHMessage;
 import depchain.crypto.diffiehellman.DHMessage.*;
+import depchain.network.Message.MessageType;
 
 import java.io.*;
 import java.net.*;
@@ -294,7 +295,7 @@ public class AuthenticatedPerfectLink {
     /**
      * Send acknowledgment for messages that use digital signature
      */
-    private void sendAckDS(String destinationId, long ackedSeqNum) {
+    public void sendAckDS(String destinationId, long ackedSeqNum) {
         try {
             ProcessId dest = systemConfig.getPeers().get(destinationId);
             if (dest == null) return;
@@ -410,21 +411,8 @@ public class AuthenticatedPerfectLink {
             // Update heartbeat
             lastHeartbeat.put(message.getSenderId(), System.currentTimeMillis());
             
-            // Check for duplicate
-            MessageKey key = new MessageKey(message.getSenderId(), message.getSequenceNumber());
-            if (deliveredMessages.containsKey(key)) {
-                LOGGER.fine("🔄 Duplicate message detected: " + key);
-
-                if (message instanceof DHMessage) {
-                    sendAckDS(message.getSenderId(), message.getSequenceNumber());
-                } else {
-                    sendAck(message.getSenderId(), message.getSequenceNumber());
-                }
-                return;
-            }
-
             if (message instanceof DHMessage) { // handle DH Messages (digital signature check)
-
+                
                 PublicKey publicKey = systemConfig.getPublicKeys().get(message.getSenderId());
                 if (publicKey == null) {
                     LOGGER.warning("Public key non existent with " + message.getSenderId());
@@ -436,7 +424,7 @@ public class AuthenticatedPerfectLink {
                 }
             } 
             else { // handle not DH Messages (HMAC check)
-
+                
                 SecretKey symmetricKey = systemConfig.getSymmetricKeys().get(message.getSenderId());
                 if (symmetricKey == null) {
                     LOGGER.warning("Shared key not established yet with " + message.getSenderId());
@@ -448,25 +436,25 @@ public class AuthenticatedPerfectLink {
                 }
             }
             
+            // Check for duplicate
+            MessageKey key = new MessageKey(message.getSenderId(), message.getSequenceNumber());
+            if (deliveredMessages.containsKey(key)) {
+                LOGGER.fine("🔄 Duplicate message detected: " + key);
+
+                if (!(message instanceof DHMessage))
+                    sendAck(message.getSenderId(), message.getSequenceNumber());
+                return;
+            }
+
             // Mark as delivered (with timestamp for cleanup)
             deliveredMessages.put(key, System.currentTimeMillis());
             
             // Send ACK
-            if (message instanceof DHMessage && ((DHMessage)message).getDHType() != DHMessageType.ACK_DH) {
-                sendAckDS(message.getSenderId(), message.getSequenceNumber());
-            } else {
+            if (!(message instanceof DHMessage))
                 sendAck(message.getSenderId(), message.getSequenceNumber());
-            }
-            
-            // Find sender process
-            ProcessId sender = systemConfig.getPeers().get(message.getSenderId());
-            if (sender == null) {
-                LOGGER.warning("No ProcessId found for sender " + message.getSenderId());
-                return;
-            }
 
             // Queue for processing
-            receiveQueue.offer(new ReceivedMessage(message, sender));
+            receiveQueue.offer(new ReceivedMessage(message, systemConfig.getPeers().get(message.getSenderId())));
 
             LOGGER.fine("📥 Received " + message.getType() + " from " + 
                        message.getSenderId() + " [seq=" + message.getSequenceNumber() + "]");
@@ -474,13 +462,6 @@ public class AuthenticatedPerfectLink {
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Error processing packet", e);
         }
-    }
-
-    /**
-     * Handle diffie-hellman messages (no HMAC verification)
-     */
-    public void handleDHMessage(DHMessage message) {
-        dhManager.handleDHMessage(message);
     }
     
     /**
@@ -492,10 +473,17 @@ public class AuthenticatedPerfectLink {
                 ReceivedMessage received = receiveQueue.poll(100, TimeUnit.MILLISECONDS);
                 if (received != null) {
                     // ACK messages either from DH or default communications
-                    if (received.message instanceof AcknowledgmentMessage || (received.message instanceof DHMessage && 
-                        ((DHMessage)received.message).getDHType() == DHMessageType.ACK_DH)) {
+                    if (received.message instanceof AcknowledgmentMessage) {
                         handleAck(received.message);
-                    } else {
+                    } 
+                    else if (received.message instanceof DHMessage) {
+
+                        if (((DHMessage)received.message).getDHType() == DHMessageType.ACK_DH)
+                            handleAck(received.message);
+
+                        dhManager.handleDHMessage((DHMessage)received.message);
+                    } 
+                    else {
                         messageHandler.onMessage(received.message, received.sender);
                     }
                 }
@@ -647,9 +635,21 @@ public class AuthenticatedPerfectLink {
     }
 
     /**
-     * Execute diffie-hellman
+     * Execute diffie-hellman for replicas
      */
-    public void diffieHellman() {
+    public void diffieHellmanReplica() {
+
+        dhManager.startExchangesWithAllPeers();
+
+        while (systemConfig.getSymmetricKeys().size() < systemConfig.getQuorumSize() ) {
+            try { Thread.sleep(100); } catch (Exception e) {}
+        }
+    }
+
+    /**
+     * Execute diffie-hellman for replicas
+     */
+    public void diffieHellmanClient() {
 
         dhManager.startExchangesWithAllPeers();
 

@@ -104,15 +104,10 @@ public class HotStuffReplica {
         hotStuffReplica.start();
     }
 
-    private void runDiffieHellman() {
-        link.diffieHellman();
-        DHMessage dhMessage = (DHMessage)waitForMessage(MessageType.DH_KEY_EXCHANGE);
-        link.handleDHMessage(dhMessage);
-    }
 
     private void start() {
         // Use Diffie-Hellman to establish shared keys with peers
-        runDiffieHellman();
+        link.diffieHellmanReplica();
 
         // for curView ← 1, 2, 3, . . . do
         // while (true) {

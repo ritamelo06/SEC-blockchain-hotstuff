@@ -2,7 +2,6 @@ package depchain.crypto.diffiehellman;
 
 import depchain.config.SystemConfig;
 import depchain.network.AuthenticatedPerfectLink;
-import depchain.network.ProcessId;
 
 import javax.crypto.SecretKey;
 import java.security.NoSuchAlgorithmException;
@@ -82,24 +81,22 @@ public class DHManager {
             case PUBLIC_KEY:
                 handlePublicKeyMsg(senderId, msg);
                 break;
+            case ACK_DH:
+                handleDHAckMsg(senderId, msg);
+                break;
         }
     }
 
     private void handleHelloMsg(String senderId, DHMessage msg) {
+
         DHState state = dhStates.get(senderId);
         
         try {
-            // Verify signature
-            PublicKey senderPublicKey = systemConfig.getPublicKeys().get(senderId);
-            if (!msg.verifySignature(senderPublicKey)) {
-                LOGGER.warning("Invalid signature on HELLO from " + senderId);
-                return;  // reject
-            }
-
             // Store peer´s ephemeral key received from HELLO           
             PublicKey peerPublicKey = msg.getPublicKey();
             state.setPeerPublicKey(peerPublicKey.getEncoded());
-            LOGGER.info("Received HELLO from " + senderId + " with public key");
+
+            link.sendAckDS(senderId, msg.getSequenceNumber());
 
             // Send back our PUBLIC_KEY in response
             DHMessage pubKeyMsg = new DHMessage(
@@ -109,7 +106,6 @@ public class DHManager {
                     systemConfig.getPrivateKey()     // private key to sign  DHMessage
             );
             link.send(pubKeyMsg, systemConfig.getPeers().get(senderId));
-            LOGGER.info("Sent PUBLIC_KEY to " + senderId);
             
             // Compute symmetric key if we already have both public keys
             computeSecretIfReady(senderId);
@@ -124,23 +120,33 @@ public class DHManager {
         DHState state = dhStates.get(senderId);
         
         try {
-            // Verify signature
-            PublicKey senderPublicKey = systemConfig.getPublicKeys().get(senderId);
-            if (!msg.verifySignature(senderPublicKey)) {
-                LOGGER.warning("Invalid signature on PUBLIC_KEY from " + senderId);
-                return;  // reject
-            }
-            
             // Store peer´s ephemeral key
             PublicKey peerPublicKey = msg.getPublicKey();
             state.setPeerPublicKey(peerPublicKey.getEncoded());
-            LOGGER.info("Received PUBLIC_KEY from " + senderId);
+
+            link.sendAckDS(senderId, msg.getSequenceNumber());
             
             // Compute symmetric key if we already have both public keys
             computeSecretIfReady(senderId);
             
         } catch (Exception e) {
             LOGGER.severe("Error handling PUBLIC_KEY from " + senderId + ": " + e.getMessage());
+            state.reset();
+        }
+    }
+
+    private void handleDHAckMsg(String senderId, DHMessage msg) {
+        DHState state = dhStates.get(senderId);
+
+        try {
+
+            // If we already have the peer's public key stored (meaning we are
+            // the initiator who previously sent HELLO and received PUBLIC_KEY),
+            // we can now compute the shared secret.
+            computeSecretIfReady(senderId);
+
+        } catch (Exception e) {
+            LOGGER.severe("Error handling DH_ACK from " + senderId + ": " + e.getMessage());
             state.reset();
         }
     }
@@ -159,18 +165,6 @@ public class DHManager {
             }
         }
     }
-
-    // private void checkTimeouts() {
-    //     for (Map.Entry<Integer, DHState> entry : dhStates.entrySet()) {
-    //         int peerId = entry.getKey();
-    //         DHState state = entry.getValue();
-    //         if (state.hasTimedOut(dhTimeoutMs) && !state.isComplete()) {
-    //             LOGGER.warning("DH with peer " + peerId + " timed out. Restarting.");
-    //             state.reset();
-    //             startExchangeWithPeer(peerId);
-    //         }
-    //     }
-    // }
 
     public void startExchangesWithAllPeers() {
         
