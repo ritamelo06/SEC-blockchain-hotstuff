@@ -39,7 +39,7 @@ public class VoteMessage extends ConsensusMessage {
 
     @Override
     public String toString() {
-        return String.format("VoteMessage{type=%s, sender=%d, view=%d}",
+        return String.format("VoteMessage{type=%s, sender=%s, view=%d}",
                 getType(), getSenderId(), getViewNumber());
     }
 }

@@ -45,6 +45,6 @@ public class ProcessId {
     
     @Override
     public String toString() {
-        return String.format("ProcessId[id=%d, %s:%d]", id, address.getHostAddress(), port);
+        return String.format("ProcessId[id=%s, %s:%d]", id, address.getHostAddress(), port);
     }
 }

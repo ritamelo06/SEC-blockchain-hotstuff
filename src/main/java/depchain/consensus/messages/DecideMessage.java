@@ -22,7 +22,7 @@ public class DecideMessage extends ConsensusMessage {
 
     @Override
     public String toString() {
-        return String.format("CONSENSUS_DECIDE{sender=%d, msgSeq=%d}",
+        return String.format("CONSENSUS_DECIDE{sender=%s, msgSeq=%d}",
                 getSenderId(), getSequenceNumber());
     }
 }

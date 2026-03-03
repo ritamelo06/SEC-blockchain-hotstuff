@@ -22,7 +22,7 @@ public class PreCommitMessage extends ConsensusMessage {
 
     @Override
     public String toString() {
-        return String.format("CONSENSUS_PRE_COMMIT{sender=%d, msgSeq=%d}",
+        return String.format("CONSENSUS_PRE_COMMIT{sender=%s, msgSeq=%d}",
                 getSenderId(), getSequenceNumber());
     }
 }

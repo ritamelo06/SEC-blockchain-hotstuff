@@ -17,7 +17,7 @@ public class AcknowledgmentMessage extends Message {
     
     @Override
     public String toString() {
-        return String.format("ACK{sender=%d, ackSeq=%d, msgSeq=%d}",
+        return String.format("ACK{sender=%s, ackSeq=%d, msgSeq=%d}",
                 getSenderId(), ackedSequenceNumber, getSequenceNumber());
     }
 }

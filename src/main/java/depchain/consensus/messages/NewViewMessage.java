@@ -19,7 +19,7 @@ public class NewViewMessage extends ConsensusMessage {
     
     @Override
     public String toString() {
-        return String.format("CONSENSUS_NEW_VIEW{sender=%d, msgSeq=%d}",
+        return String.format("CONSENSUS_NEW_VIEW{sender=%s, msgSeq=%d}",
                 getSenderId(), getSequenceNumber());
     }
 }

@@ -22,7 +22,7 @@ public class CommitMessage extends ConsensusMessage {
 
     @Override
     public String toString() {
-        return String.format("CONSENSUS_COMMIT{sender=%d, msgSeq=%d}",
+        return String.format("CONSENSUS_COMMIT{sender=%s, msgSeq=%d}",
                 getSenderId(), getSequenceNumber());
     }
 }
