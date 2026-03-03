@@ -8,8 +8,8 @@ public class PayloadMessage extends Message {
     
     private final byte[] payload;
     
-    public PayloadMessage(String senderId, long sequenceNumber, long ackedSequenceNumber, MessageType type, byte[] payload) {
-        super(senderId, sequenceNumber, type);
+    public PayloadMessage(String senderId, byte[] payload) {
+        super(senderId, MessageType.CLIENT_REQUEST);
         this.payload = payload;
     }
     
