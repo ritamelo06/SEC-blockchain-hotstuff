@@ -42,8 +42,8 @@ class AuthenticatedPerfectLinkTest {
         
         // Create peer map for node1 (excluding self)
         peerMap = new ConcurrentHashMap<>();
-        peerMap.put("2", allPeers.get(2));
-        peerMap.put("3", allPeers.get(3));
+        peerMap.put("2", allPeers.get("2"));
+        peerMap.put("3", allPeers.get("3"));
         
         // Generate keys
         keyPair = CryptoUtils.generateKeyPair();
@@ -104,7 +104,7 @@ class AuthenticatedPerfectLinkTest {
             Thread.sleep(500);
             
             // Get the destination process ID for node2
-            ProcessId destNode2 = allPeers.get(2);
+            ProcessId destNode2 = allPeers.get("2");
             assertNotNull(destNode2, "Destination node2 should not be null");
             
             // Send message from node1 to node2
