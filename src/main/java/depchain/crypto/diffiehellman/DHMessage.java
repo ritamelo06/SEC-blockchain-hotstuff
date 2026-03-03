@@ -38,7 +38,7 @@ public class DHMessage extends Message {
     
     // ACK constructor 
     public DHMessage(String senderId, long sequenceNumber, long ackedSequenceNumber) {
-        super(senderId, sequenceNumber, MessageType.ACKNOWLEDGMENT);
+        super(senderId, sequenceNumber, MessageType.DH_KEY_EXCHANGE);
         this.ackedSequenceNumber = ackedSequenceNumber;
         this.dhType = DHMessageType.ACK_DH;
     }
