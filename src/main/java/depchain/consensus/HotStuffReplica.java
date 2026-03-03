@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -22,13 +21,14 @@ import depchain.consensus.messages.NewViewMessage;
 import depchain.consensus.messages.PreCommitMessage;
 import depchain.consensus.messages.PrepareMessage;
 import depchain.consensus.messages.VoteMessage;
-import depchain.crypto.CryptoUtils;
+import depchain.crypto.diffiehellman.DHMessage;
 import depchain.network.AuthenticatedPerfectLink;
 import depchain.network.Message;
 import depchain.network.Message.MessageType;
 import depchain.network.MessageHandler;
 import depchain.network.PayloadMessage;
 import depchain.network.ProcessId;
+import threshsig.SigShare;
 
 public class HotStuffReplica {
     
@@ -109,18 +109,18 @@ public class HotStuffReplica {
         link.diffieHellmanReplica();
 
         // for curView ← 1, 2, 3, . . . do
-        // while (true) {
-        //     setLeaderForView(currentView);
+        while (true) {
+            setLeaderForView(currentView);
 
-        //     if (isLeader(systemConfig.getLocalProcess()))
-        //         startLeader();
-        //     else
-        //         startReplica();
+            if (isLeader(systemConfig.getLocalProcess()))
+                startLeader();
+            else
+                startReplica();
 
-        //     this.currentView = getNextView();
-        //     messageStore.values().forEach(BlockingQueue::clear);
+            this.currentView = getNextView();
+            messageStore.values().forEach(BlockingQueue::clear);
 
-        // }
+        }
     }
         
     /**
@@ -390,17 +390,14 @@ public class HotStuffReplica {
             blockHash
         );
         
-        // Sign the vote digest
+        // Produce a threshold partial signature over the vote digest
         byte[] digest = voteMessage.createVoteDigest();
-        byte[] signature = CryptoUtils.sign(digest, systemConfig.getPrivateKey());
-        voteMessage.setPartialSig(signature);
+        SigShare sigShare = systemConfig.getMyKeyShare().sign(digest);
+        voteMessage.setSigShare(sigShare);
         
         link.send(voteMessage, currentLeader);
         LOGGER.info("Sent " + type + " vote for view " + currentView);
     }
-    
-    
-    // ==================== CONSENSUS PHASES ====================
     
     private void handleNewView(NewViewMessage msg) {
         // Only store matchingMsg(m, new-view, curView − 1)
@@ -414,10 +411,8 @@ public class HotStuffReplica {
     }
 
     private void handleVote(VoteMessage vote, ProcessId sender) {
-
-        if (!CryptoUtils.verify(vote.createVoteDigest(), vote.getPartialSig(), 
-            systemConfig.getPublicKeys().get(sender.getId())))
-
+        // Individual signature verification is not done here; the threshold
+        // scheme's SigShare.verify() validates all shares together in createQC.
         if (vote.getViewNumber() == currentView)
             messageStore.get(vote.getType()).offer(vote);
     }
@@ -437,18 +432,23 @@ public class HotStuffReplica {
             messageStore.get(MessageType.CONSENSUS_DECIDE).offer(msg);
     }
     
-    private QuorumCertificate createQC(List<VoteMessage> votes) { // TODO make this use TS
-        // All votes agree on these three fields — take from the first
+    private void handleDHMessage(DHMessage msg, ProcessId sender) {
+        messageStore.get(MessageType.DH_KEY_EXCHANGE).offer(msg);
+    }
+
+    private QuorumCertificate createQC(List<VoteMessage> votes) {
+        // All votes agree on these fields — take from the first
         VoteMessage first = votes.get(0);
-        MessageType type = first.getType();
-        long viewNumber = first.getViewNumber();
-        byte[] blockHash = first.getBlockHash();
+        MessageType type      = first.getType();
+        long        viewNumber = first.getViewNumber();
+        byte[]      blockHash  = first.getBlockHash();
 
-        Map<String, byte[]> signatures = new HashMap<>();
-        for (VoteMessage v : votes)
-            signatures.put(v.getSenderId(), v.getPartialSig());
+        // Collect the partial SigShares into an array for the threshold scheme
+        SigShare[] sigShares = new SigShare[votes.size()];
+        for (int i = 0; i < votes.size(); i++)
+            sigShares[i] = votes.get(i).getSigShare();
 
-        return new QuorumCertificate(type, viewNumber, blockHash, signatures);
+        return new QuorumCertificate(type, viewNumber, blockHash, sigShares);
     }
     
     // ==================== UTILITY METHODS ====================

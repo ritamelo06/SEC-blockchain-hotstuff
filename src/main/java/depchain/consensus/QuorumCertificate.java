@@ -1,16 +1,15 @@
 package depchain.consensus;
 
 import java.io.Serializable;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.Arrays;
 
 import depchain.network.Message.MessageType;
+import threshsig.SigShare;
 
 /**
- * A Quorum Certicate (QC) over a tuple (type, viewNumber, node) is a data type that 
- * combines a collection of signatures for the same tuple signed by (n − f) replicas.
- * Given a QC qc, we use qc.type, qc.viewNumber, qc.node to refer to the matching fields of the original tuple.
+ * A Quorum Certificate (QC) over a tuple (type, viewNumber, node) combines
+ * a set of k threshold signature shares produced by (n − f) replicas.
+ * The combined threshold signature can be verified via SigShare.verify().
  */
 public class QuorumCertificate implements Serializable {
 
@@ -21,34 +20,28 @@ public class QuorumCertificate implements Serializable {
     private final byte[] blockHash;
 
     /**
-     * Key   = replica ID
-     * Value = that replica's signature over (type, viewNumber, block hash)
+     * The k partial SigShare objects collected from quorum members.
+     * Call SigShare.verify(data, sigShares, k, l, n, e) to verify.
      */
-    private final Map<String, byte[]> signatures;
+    private final SigShare[] sigShares;
 
     public QuorumCertificate(MessageType type, long viewNumber, byte[] blockHash,
-                             Map<String, byte[]> signatures) {
-        this.type       = type;
+                             SigShare[] sigShares) {
+        this.type      = type;
         this.viewNumber = viewNumber;
-        this.blockHash       = blockHash;
-        this.signatures = new HashMap<>(signatures);
+        this.blockHash  = blockHash != null ? blockHash.clone() : null;
+        this.sigShares  = Arrays.copyOf(sigShares, sigShares.length);
     }
 
-    public MessageType getType() { return type; }
-    public long getViewNumber() { return viewNumber; }
-    public byte[] getBlockHash() { return blockHash; }
+    public MessageType getType()       { return type; }
+    public long        getViewNumber() { return viewNumber; }
+    public byte[]      getBlockHash()  { return blockHash; }
+    public SigShare[]  getSigShares()  { return Arrays.copyOf(sigShares, sigShares.length); }
+    public int         getSignatureCount() { return sigShares.length; }
 
-    public Map<String, byte[]> getSignatures() {
-        return Collections.unmodifiableMap(signatures);
-    }
-
-    public int getSignatureCount() {
-        return signatures.size();
-    }
-            
     @Override
     public String toString() {
-        return String.format("QC{type=%s, view=%d, sigCount=%d}",
-                type, viewNumber, signatures.size());
+        return String.format("QC{type=%s, view=%d, sigShares=%d}",
+                type, viewNumber, sigShares.length);
     }
-}       
+}

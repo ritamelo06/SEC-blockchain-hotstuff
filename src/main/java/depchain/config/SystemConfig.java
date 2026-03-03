@@ -1,15 +1,21 @@
 package depchain.config;
 
-import depchain.network.ProcessId;
-import depchain.crypto.CryptoUtils;
-
-import java.io.*;
+import java.io.FileInputStream;
 import java.net.InetAddress;
-import java.security.*;
-import java.util.*;
+import java.security.PrivateKey;
+import java.security.PublicKey;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 
 import javax.crypto.SecretKey;
+
+import depchain.crypto.CryptoUtils;
+import depchain.crypto.ThresholdKeySetup;
+import depchain.network.ProcessId;
+import threshsig.GroupKey;
+import threshsig.KeyShare;
 
 public class SystemConfig {
 
@@ -28,6 +34,10 @@ public class SystemConfig {
 
     private final int faultyPeers;
     private final int quorumSize;
+
+    /** Threshold signature state (loaded from pre-generated key files) */
+    private final KeyShare myKeyShare;
+    private final GroupKey groupKey;
 
     public SystemConfig(String id) throws Exception {
 
@@ -78,6 +88,12 @@ public class SystemConfig {
         this.faultyPeers = Integer.parseInt(props.getProperty("n.faulty.peers"));
         this.quorumSize = 2 * this.faultyPeers + 1;
         this.symmetricKeys = new ConcurrentHashMap<>();
+
+        // Load pre-generated threshold signature keys
+        String shareFile = keyDir + props.getProperty("key.thresh.share." + id);
+        String groupFile = keyDir + props.getProperty("key.thresh.group");
+        this.myKeyShare = ThresholdKeySetup.loadKeyShare(shareFile);
+        this.groupKey   = ThresholdKeySetup.loadGroupKey(groupFile);
     }
     
     public boolean hasSymmetricKey(String peerId) {
@@ -101,6 +117,9 @@ public class SystemConfig {
         return getPeers().get(id) != null;
     }
     
+    public KeyShare getMyKeyShare() { return myKeyShare; }
+    public GroupKey getGroupKey()   { return groupKey; }
+
     public int getRetransmitTimeoutMs() { return retransmitTimeoutMs; }
     public int getMaxRetransmits() { return maxRetransmits; }
     public int getHeartbeatIntervalMs() { return heartbeatIntervalMs; }

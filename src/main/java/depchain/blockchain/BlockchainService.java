@@ -1,16 +1,18 @@
 package depchain.blockchain;
 
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Logger;
+
 import depchain.config.SystemConfig;
 import depchain.consensus.QuorumCertificate;
 import depchain.consensus.messages.PrepareMessage;
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-
-import depchain.crypto.CryptoUtils;
-
-import java.security.PublicKey;
-
-import java.util.logging.Logger;
+import threshsig.SigShare;
 
 public class BlockchainService {
 
@@ -62,44 +64,32 @@ public class BlockchainService {
 
     public boolean verifyQC(QuorumCertificate qc) {
         if (qc == null) return false;
-        
-        // Verify signatures
-        Map<String, byte[]> signatures = qc.getSignatures();
-        if (signatures.size() < systemConfig.getQuorumSize()) {
-            LOGGER.warning("QC has insufficient signatures: " + signatures.size());
+
+        SigShare[] sigShares = qc.getSigShares();
+        int k = systemConfig.getGroupKey().getK();
+        int l = systemConfig.getGroupKey().getL();
+
+        if (sigShares.length < k) {
+            LOGGER.warning("QC has insufficient sig shares: " + sigShares.length + " (need " + k + ")");
             return false;
         }
-        
-        // Get the block this QC refers to
-        Block block = getBlock(qc.getBlockHash());
-        if (block == null) {
-            LOGGER.warning("QC refers to unknown block");
+
+        // Reconstruct the data that each replica signed
+        byte[] voteDigest = createVoteDigest(qc);
+
+        try {
+            return SigShare.verify(
+                voteDigest,
+                sigShares,
+                k,
+                l,
+                systemConfig.getGroupKey().getModulus(),
+                systemConfig.getGroupKey().getExponent()
+            );
+        } catch (Exception e) {
+            LOGGER.warning("Threshold QC verification failed: " + e.getMessage());
             return false;
         }
-        
-        // Create the message that should have been signed
-        byte[] voteDigest = createQCMessageDigest(qc);
-        
-        // Verify each signature
-        int validSigs = 0;
-        for (Map.Entry<String, byte[]> entry : signatures.entrySet()) {
-            String replicaId = entry.getKey();
-            byte[] signature = entry.getValue();
-            
-            PublicKey pubKey = systemConfig.getPublicKeys().get(replicaId);
-            if (pubKey == null) {
-                LOGGER.fine("Unknown replica: " + replicaId);
-                continue;
-            }
-            
-            if (CryptoUtils.verify(voteDigest, signature, pubKey)) {
-                validSigs++;
-            } else {
-                LOGGER.fine("Invalid signature from replica " + replicaId);
-            }
-        }
-        
-        return validSigs >= systemConfig.getQuorumSize();
     }
 
     public boolean safeNode(PrepareMessage prepareMessage) { 
@@ -201,15 +191,12 @@ public class BlockchainService {
         
     }
 
-    private byte[] createQCMessageDigest(QuorumCertificate qc) {
-        // This should match what votes signed
+    private byte[] createVoteDigest(QuorumCertificate qc) {
         try {
-            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
-            digest.update("VOTE".getBytes());
-            digest.update(qc.getBlockHash());
-            //digest.update((byte) qc.getPhase().getValue());
-            digest.update(java.nio.ByteBuffer.allocate(8).putLong(qc.getViewNumber()).array());
-            return digest.digest();
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            md.update(qc.getBlockHash());
+            md.update(ByteBuffer.allocate(8).putLong(qc.getViewNumber()).array());
+            return md.digest();
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

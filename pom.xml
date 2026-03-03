@@ -69,6 +69,13 @@
             <artifactId>json</artifactId>
             <version>20231013</version>
         </dependency>
+
+        <!-- Threshold Signature library (local) -->
+        <dependency>
+            <groupId>threshsig</groupId>
+            <artifactId>threshsig</artifactId>
+            <version>0.0.1-SNAPSHOT</version>
+        </dependency>
     </dependencies>
 
     <build>
