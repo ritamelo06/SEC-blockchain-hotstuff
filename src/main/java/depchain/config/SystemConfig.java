@@ -36,7 +36,6 @@ public class SystemConfig {
 
         this.peers = new HashMap<>();
         String[] peerIds = props.getProperty("peers.ids").split(",");
-
         for (String pid : peerIds) {
 
             String host = props.getProperty("peer." + pid + ".host");
@@ -47,15 +46,15 @@ public class SystemConfig {
 
         this.clients = new HashMap<>();
         String[] clientIds = props.getProperty("clients.ids").split(",");
+        for (String cid : clientIds) {
 
-        for (String pid : clientIds) {
-
-            String host = props.getProperty("client." + pid + ".host");
-            int port = Integer.parseInt(props.getProperty("client." + pid + ".port"));
+            String host = props.getProperty("client." + cid + ".host");
+            int port = Integer.parseInt(props.getProperty("client." + cid + ".port"));
             
-            clients.put(pid, new ProcessId(pid, InetAddress.getByName(host), port));
+            clients.put(cid, new ProcessId(cid, InetAddress.getByName(host), port));
         }
 
+        
         String keyDir = props.getProperty("keys.dir");
         this.privateKey = CryptoUtils.readRsaPrivateKey(keyDir + props.getProperty("key.private." + id));
         
@@ -63,9 +62,10 @@ public class SystemConfig {
         for (String pid : peers.keySet()) {
             publicKeys.put(pid, CryptoUtils.readRsaPublicKey(keyDir + props.getProperty("key.public." + pid)));
         }
-        for (String pid : clients.keySet()) {
-            publicKeys.put(pid, CryptoUtils.readRsaPublicKey(keyDir + props.getProperty("key.public." + pid)));
+        for (String cid : clients.keySet()) {
+            publicKeys.put(cid, CryptoUtils.readRsaPublicKey(keyDir + props.getProperty("key.public." + cid)));
         }
+
 
         this.localProcess = peers.get(id) == null ? clients.get(id) : peers.get(id);
 
@@ -78,7 +78,6 @@ public class SystemConfig {
         this.faultyPeers = Integer.parseInt(props.getProperty("n.faulty.peers"));
         this.quorumSize = 2 * this.faultyPeers + 1;
         this.symmetricKeys = new ConcurrentHashMap<>();
-
     }
     
     public boolean hasSymmetricKey(String peerId) {
