@@ -36,7 +36,7 @@ public class HotStuffReplica {
     
     private static final Logger LOGGER = Logger.getLogger(HotStuffReplica.class.getName());
 
-    private static final int VIEW_TIMEOUT_MS = 5000;
+    private static final int VIEW_TIMEOUT_MS = 60000;
     
     private ProcessId currentLeader;
     private long currentView = 1;
@@ -80,7 +80,7 @@ public class HotStuffReplica {
 
         try {
             this.systemConfig = new SystemConfig(replicaId);
-            //this.blockchain = new BlockchainService(systemConfig);
+            this.blockchain = new BlockchainService(systemConfig);
             this.link = new AuthenticatedPerfectLink(systemConfig, this.messageHandler);
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Failed to initialize HotStuffReplica");
@@ -279,11 +279,17 @@ public class HotStuffReplica {
         return messages;
     }
     
+    // TODO: review this. maybe we could handle better the message's qc null cases
     private QuorumCertificate getHighQC(List<NewViewMessage> messages) {
         NewViewMessage best = messages.get(0);
-        for (NewViewMessage msg : messages)
+        for (NewViewMessage msg : messages) {
+            // if (msg.getQuorumCertificate() == null)
+            //     continue;
+            // if (best.getQuorumCertificate() == null)
+            //     best = msg;
             if (msg.getQuorumCertificate().getViewNumber() > best.getQuorumCertificate().getViewNumber())
                 best = msg;
+        }
         return best.getQuorumCertificate();
     }
 
@@ -452,11 +458,12 @@ public class HotStuffReplica {
     }
     
     private void handleNewView(NewViewMessage msg) {
+        // TODO: Review this. Maybe we could do it a diffenre tway to handle the qc null case
         // TODO: Maybe we could add sender parameter to identify fauly replica
         // Verify the carried QC before queueing — a Byzantine replica could advertise a
         // fake high-view QC to occupy a quorum slot and trick the leader into extending
         // from a non-existent parent block.
-        if (!blockchain.verifyQC(msg.getQuorumCertificate())) {
+        if (msg.getQuorumCertificate() != null && !blockchain.verifyQC(msg.getQuorumCertificate())) {
             LOGGER.warning("Rejected NEW_VIEW from " + msg.getSenderId() + " with invalid QC");
             return;
         }

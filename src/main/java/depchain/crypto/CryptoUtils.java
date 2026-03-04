@@ -2,17 +2,27 @@ package depchain.crypto;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.security.*;
+import java.security.InvalidKeyException;
+import java.security.KeyFactory;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.PrivateKey;
+import java.security.PublicKey;
+import java.security.SecureRandom;
+import java.security.Signature;
+import java.security.SignatureException;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
-
-import java.util.logging.*;
 
 
 /**
@@ -76,7 +86,7 @@ public class CryptoUtils {
     public static boolean verify(byte[] data, SecretKey symmetricKey, byte[] hmac) 
             throws SignatureException, InvalidKeyException, NoSuchAlgorithmException {
         byte[] newHmac = generateHmac(data, symmetricKey);
-        return newHmac.equals(hmac);
+        return MessageDigest.isEqual(newHmac, hmac);
     }
     
     /**

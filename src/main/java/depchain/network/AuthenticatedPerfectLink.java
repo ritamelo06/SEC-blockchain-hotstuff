@@ -1,19 +1,40 @@
 package depchain.network;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.security.InvalidKeyException;
+import java.security.NoSuchAlgorithmException;
+import java.security.PublicKey;
+import java.security.SignatureException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import javax.crypto.SecretKey;
+
 import depchain.config.SystemConfig;
 import depchain.crypto.CryptoUtils;
 import depchain.crypto.diffiehellman.DHManager;
 import depchain.crypto.diffiehellman.DHMessage;
-import depchain.crypto.diffiehellman.DHMessage.*;
-
-import java.io.*;
-import java.net.*;
-import java.security.*;
-import javax.crypto.*;
-import java.util.*;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.logging.*;
+import depchain.crypto.diffiehellman.DHMessage.DHMessageType;
 
 /**
  * Authenticated Perfect Links implementation.
@@ -449,7 +470,7 @@ public class AuthenticatedPerfectLink {
             deliveredMessages.put(key, System.currentTimeMillis());
             
             // Send ACK
-            if (!(message instanceof DHMessage))
+            if (!(message instanceof DHMessage || message instanceof AcknowledgmentMessage))
                 sendAck(message.getSenderId(), message.getSequenceNumber());
 
             // Queue for processing

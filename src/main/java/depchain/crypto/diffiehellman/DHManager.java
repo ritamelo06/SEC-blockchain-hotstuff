@@ -1,9 +1,5 @@
 package depchain.crypto.diffiehellman;
 
-import depchain.config.SystemConfig;
-import depchain.network.AuthenticatedPerfectLink;
-
-import javax.crypto.SecretKey;
 import java.security.NoSuchAlgorithmException;
 import java.security.PublicKey;
 import java.util.Map;
@@ -12,6 +8,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
+
+import javax.crypto.SecretKey;
+
+import depchain.config.SystemConfig;
+import depchain.network.AuthenticatedPerfectLink;
 
 public class DHManager {
     private static final Logger LOGGER = Logger.getLogger(DHManager.class.getName());
@@ -61,7 +62,7 @@ public class DHManager {
             LOGGER.severe("Failed to create DHMessage for peer " + peerId + ":" + e.getMessage());
             state.reset();
         }
-    }
+    } 
 
     public void handleDHMessage(DHMessage msg) {
         String senderId = msg.getSenderId();
