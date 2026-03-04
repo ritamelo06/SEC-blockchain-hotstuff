@@ -118,6 +118,7 @@ public class HotStuffReplica {
                 startReplica();
 
             this.currentView = getNextView();
+            cleanupOldViewsStore();
         }
     }
         
@@ -171,7 +172,7 @@ public class HotStuffReplica {
         // TODO double-check new view logic! curView or curView-1? also check if waitforMessage(s) is waiting for the right view number
         
         // PREPARE phase
-        List<NewViewMessage> newViewMsgs = waitForMessages(MessageType.CONSENSUS_NEW_VIEW);
+        List<NewViewMessage> newViewMsgs = waitForMessages(MessageType.CONSENSUS_NEW_VIEW, currentView - 1);
         if (newViewMsgs == null) {
             LOGGER.warning("Timeout waiting for NEW_VIEW, moving to next view");
             return;
@@ -194,7 +195,7 @@ public class HotStuffReplica {
             MessageType.CONSENSUS_VOTE_PREPARE, prepareMessage.getProposal().getHash());
         getQueue(currentView, MessageType.CONSENSUS_VOTE_PREPARE).offer(voteMessage);
         
-        List<VoteMessage> prepareVotes = waitForMessages(MessageType.CONSENSUS_VOTE_PREPARE);
+        List<VoteMessage> prepareVotes = waitForMessages(MessageType.CONSENSUS_VOTE_PREPARE, currentView);
         if (prepareVotes == null) {
             LOGGER.warning("Timeout waiting for PREPARE, moving to next view");
             return;
@@ -211,7 +212,7 @@ public class HotStuffReplica {
             MessageType.CONSENSUS_VOTE_PRE_COMMIT, preCommitMessage.getPrepareQC().getBlockHash());
         getQueue(currentView, MessageType.CONSENSUS_VOTE_PRE_COMMIT).offer(voteMessage);  
         
-        List<VoteMessage> preCommitVotes = waitForMessages(MessageType.CONSENSUS_VOTE_PRE_COMMIT);
+        List<VoteMessage> preCommitVotes = waitForMessages(MessageType.CONSENSUS_VOTE_PRE_COMMIT, currentView);
         if (preCommitVotes == null) {
             LOGGER.warning("Timeout waiting for PRE_COMMIT, moving to next view");
             return;
@@ -228,7 +229,7 @@ public class HotStuffReplica {
             MessageType.CONSENSUS_VOTE_COMMIT, commitMessage.getPreCommitQC().getBlockHash());
         getQueue(currentView, MessageType.CONSENSUS_VOTE_COMMIT).offer(voteMessage);
 
-        List<VoteMessage> commitVotes = waitForMessages(MessageType.CONSENSUS_VOTE_COMMIT);
+        List<VoteMessage> commitVotes = waitForMessages(MessageType.CONSENSUS_VOTE_COMMIT, currentView);
         if (commitVotes == null) {
             LOGGER.warning("Timeout waiting for COMMIT, moving to next view");
             return;
@@ -241,10 +242,10 @@ public class HotStuffReplica {
         blockchain.markViewDecided(currentView);
     }
 
-    private <T extends Message> List<T> waitForMessages(MessageType type) {
+    private <T extends Message> List<T> waitForMessages(MessageType type, long viewNumber) {
         List<T> messages = new ArrayList<>();
         
-        BlockingQueue<Message> queue = getQueue(currentView, type);  // get view/type-specific queue 
+        BlockingQueue<Message> queue = getQueue(viewNumber, type);  // get view/type-specific queue 
         long deadline = System.currentTimeMillis() + VIEW_TIMEOUT_MS;
 
         for (int i = 0; i < systemConfig.getQuorumSize(); i++) {
@@ -424,7 +425,6 @@ public class HotStuffReplica {
         // Only store matchingMsg(m, new-view, curView − 1)
         if (msg.getViewNumber() >= currentView - 1)
             getQueue(msg.getViewNumber(), MessageType.CONSENSUS_NEW_VIEW).offer(msg);  // TODO double-check new view logic!)
-            // por na queue da curview ou da curview-1?
     }
 
     private void handlePrepare(PrepareMessage msg, ProcessId sender) {
@@ -494,5 +494,13 @@ public class HotStuffReplica {
         return viewMessageStore
             .computeIfAbsent(view, v -> new EnumMap<>(MessageType.class))
             .computeIfAbsent(type, t -> new LinkedBlockingQueue<>());
+    }
+
+    private void cleanupOldViewsStore() {
+        // leader needs messages from currView-1 for NEW_VIEW phase
+        long minViewToKeep = currentView - 1;
+
+        // discard msgs older than currView-1
+        viewMessageStore.entrySet().removeIf(entry -> entry.getKey() < minViewToKeep);
     }
 }
