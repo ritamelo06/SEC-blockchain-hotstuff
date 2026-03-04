@@ -320,6 +320,12 @@ public class HotStuffReplica {
         // Remember the command being proposed so we can remove it later, if its decided
         final byte[] decidedCommand = prepareMessage.getProposal().getCommand();
 
+        // Reject proposals for commands we never received — possible Byzantine leader
+        if (!pendingCommandContains(decidedCommand)) {
+            LOGGER.warning("Leader proposed a command not in our pending queue — possible Byzantine leader, ignoring");
+            return;
+        }
+
         if (!blockchain.safeNode(prepareMessage)) {
             LOGGER.warning("Unsafe proposal received, ignoring");
             return;
@@ -500,6 +506,13 @@ public class HotStuffReplica {
     
     // ==================== UTILITY METHODS ====================
     
+    private boolean pendingCommandContains(byte[] command) {
+        for (byte[] pending : pendingCommands)
+            if (Arrays.equals(pending, command))
+                return true;
+        return false;
+    }
+
     private boolean isLeader(ProcessId sender) {
         return sender.equals(currentLeader);
     }
