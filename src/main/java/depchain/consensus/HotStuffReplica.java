@@ -28,7 +28,7 @@ import depchain.network.Message.MessageType;
 import depchain.network.MessageHandler;
 import depchain.network.PayloadMessage;
 import depchain.network.ProcessId;
-import threshsig.SigShare;
+import depchain.threshsig.SigShare;
 
 public class HotStuffReplica {
     
@@ -411,8 +411,6 @@ public class HotStuffReplica {
     }
 
     private void handleVote(VoteMessage vote, ProcessId sender) {
-        // Individual signature verification is not done here; the threshold
-        // scheme's SigShare.verify() validates all shares together in createQC.
         if (vote.getViewNumber() == currentView)
             messageStore.get(vote.getType()).offer(vote);
     }

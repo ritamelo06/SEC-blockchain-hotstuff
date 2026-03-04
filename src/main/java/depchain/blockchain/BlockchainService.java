@@ -12,7 +12,7 @@ import java.util.logging.Logger;
 import depchain.config.SystemConfig;
 import depchain.consensus.QuorumCertificate;
 import depchain.consensus.messages.PrepareMessage;
-import threshsig.SigShare;
+import depchain.threshsig.SigShare;
 
 public class BlockchainService {
 

@@ -7,28 +7,18 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.util.Properties;
 
-import threshsig.Dealer;
-import threshsig.GroupKey;
-import threshsig.KeyShare;
+import depchain.threshsig.Dealer;
+import depchain.threshsig.GroupKey;
+import depchain.threshsig.KeyShare;
 
 /**
  * One-time setup utility that generates (k, l) threshold signature keys and
  * writes them to the keys directory so every replica can load its own share.
  *
  * Usage:  mvn exec:java -Dexec.mainClass=depchain.crypto.ThresholdKeySetup
- *
- * It reads src/main/resources/config.properties, derives k = 2*f+1 and
- * l = number of peers, runs the Dealer, then writes:
- *   <keysDir>/thresh_group.key        - serialized GroupKey (shared by all)
- *   <keysDir>/thresh_share_<id>.key   - serialized KeyShare per replica
- *
- * config.properties must also declare:
- *   key.thresh.group=thresh_group.key
- *   key.thresh.share.<id>=thresh_share_<id>.key
  */
 public class ThresholdKeySetup {
 
-    /** RSA modulus size used by the Dealer (512 is fast; use 1024+ for production). */
     private static final int KEY_SIZE = 1024;
 
     public static void main(String[] args) throws Exception {
@@ -77,10 +67,6 @@ public class ThresholdKeySetup {
             System.out.printf("  key.thresh.share.%s=thresh_share_%s.key%n", id, id);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Reusable helpers for loading serialized objects at runtime
-    // -------------------------------------------------------------------------
 
     public static GroupKey loadGroupKey(String path) throws Exception {
         try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(path))) {

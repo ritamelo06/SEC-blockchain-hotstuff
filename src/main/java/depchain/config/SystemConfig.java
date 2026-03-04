@@ -14,8 +14,8 @@ import javax.crypto.SecretKey;
 import depchain.crypto.CryptoUtils;
 import depchain.crypto.ThresholdKeySetup;
 import depchain.network.ProcessId;
-import threshsig.GroupKey;
-import threshsig.KeyShare;
+import depchain.threshsig.GroupKey;
+import depchain.threshsig.KeyShare;
 
 public class SystemConfig {
 
@@ -35,7 +35,6 @@ public class SystemConfig {
     private final int faultyPeers;
     private final int quorumSize;
 
-    /** Threshold signature state (loaded from pre-generated key files) */
     private final KeyShare myKeyShare;
     private final GroupKey groupKey;
 
@@ -89,7 +88,6 @@ public class SystemConfig {
         this.quorumSize = 2 * this.faultyPeers + 1;
         this.symmetricKeys = new ConcurrentHashMap<>();
 
-        // Load pre-generated threshold signature keys
         String shareFile = keyDir + props.getProperty("key.thresh.share." + id);
         String groupFile = keyDir + props.getProperty("key.thresh.group");
         this.myKeyShare = ThresholdKeySetup.loadKeyShare(shareFile);

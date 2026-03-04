@@ -5,16 +5,15 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
 import depchain.consensus.QuorumCertificate;
-import threshsig.SigShare;
+import depchain.threshsig.SigShare;
 
 public class VoteMessage extends ConsensusMessage {
 
     private static final long serialVersionUID = 1L;
 
     private QuorumCertificate justify;
-    /** Partial (threshold) signature produced by this replica's KeyShare */
     private SigShare sigShare;
-    byte[] blockHash;
+    private byte[] blockHash;
 
     public VoteMessage(String senderId, long viewNumber, MessageType type, //QuorumCertificate justify, 
         byte[] blockHash) {
