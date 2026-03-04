@@ -88,11 +88,18 @@ public class SystemConfig {
     public String getLocalId() { return localProcess.getId(); }
     public ProcessId getLocalProcess() { return localProcess; }
     public Map<String, ProcessId> getPeers() { return peers; }
+    public Map<String, ProcessId> getClients() { return clients; }
     public PrivateKey getPrivateKey() { return privateKey; }
     public Map<String, PublicKey> getPublicKeys() { return publicKeys; }
     public Map<String, SecretKey> getSymmetricKeys() { return symmetricKeys; }
     public int getPort() { return localProcess.getPort(); }
     public int getQuorumSize() { return quorumSize; }
+    public ProcessId getProcessId(String id) {
+        return getPeers().get(id) != null ? getPeers().get(id) : getClients().get(id);
+    }
+    public boolean isPeer(String id) {
+        return getPeers().get(id) != null;
+    }
     
     public int getRetransmitTimeoutMs() { return retransmitTimeoutMs; }
     public int getMaxRetransmits() { return maxRetransmits; }
