@@ -638,7 +638,7 @@ public class AuthenticatedPerfectLink {
      */
     public void diffieHellmanReplica() {
 
-        dhManager.startExchangesWithPeers();
+        dhManager.startExchangesWithOtherPeers();
 
         while (systemConfig.getSymmetricKeys().size() < systemConfig.getQuorumSize() ) {
             try { Thread.sleep(100); } catch (Exception e) {}
