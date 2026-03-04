@@ -23,7 +23,6 @@ import depchain.consensus.messages.PreCommitMessage;
 import depchain.consensus.messages.PrepareMessage;
 import depchain.consensus.messages.VoteMessage;
 import depchain.crypto.CryptoUtils;
-import depchain.crypto.diffiehellman.DHMessage;
 import depchain.network.AuthenticatedPerfectLink;
 import depchain.network.Message;
 import depchain.network.Message.MessageType;
@@ -149,11 +148,10 @@ public class HotStuffReplica {
             case CONSENSUS_VOTE_COMMIT:
                 handleVote((VoteMessage) msg, sender);
                 break;
-            case DH_KEY_EXCHANGE:
-                handleDHMessage((DHMessage) msg, sender);
-                break;
             case CLIENT_REQUEST:
                 pendingCommands.offer(((PayloadMessage) msg).getPayload());
+                break;
+            default:
                 break;
         }
     }
@@ -437,10 +435,6 @@ public class HotStuffReplica {
     private void handleDecide(DecideMessage msg, ProcessId sender) {
         if (isLeader(sender) && msg.getViewNumber() == currentView)
             messageStore.get(MessageType.CONSENSUS_DECIDE).offer(msg);
-    }
-
-    private void handleDHMessage(DHMessage msg, ProcessId sender) {
-        messageStore.get(MessageType.DH_KEY_EXCHANGE).offer(msg);
     }
     
     private QuorumCertificate createQC(List<VoteMessage> votes) { // TODO make this use TS

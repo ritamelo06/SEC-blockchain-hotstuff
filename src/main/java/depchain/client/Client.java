@@ -93,10 +93,9 @@ public class Client {
     }
 
     private void handleMessage(Message message, ProcessId sender) {
+        // no messages are supposed to get here
+        // client only receives ACKS (handled by APL) and DHMessages (handled by DHManager)
         switch (message.getType()) {
-            case DH_KEY_EXCHANGE:
-                //link.handleDHMessage((DHMessage)message);
-                break;
             default:
                 break;
         }

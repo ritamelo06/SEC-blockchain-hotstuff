@@ -5,7 +5,6 @@ import depchain.crypto.CryptoUtils;
 import depchain.crypto.diffiehellman.DHManager;
 import depchain.crypto.diffiehellman.DHMessage;
 import depchain.crypto.diffiehellman.DHMessage.*;
-import depchain.network.Message.MessageType;
 
 import java.io.*;
 import java.net.*;
@@ -247,7 +246,7 @@ public class AuthenticatedPerfectLink {
             dos.writeInt(data.length);
             dos.write(data);
             
-            if (message instanceof DHMessage) { // DH messages use digital signature
+            if (message instanceof DHMessage || message instanceof PayloadMessage) { // DH and payload messages use digital signature
 
                 byte[] digitalSignature = CryptoUtils.sign(data, systemConfig.getPrivateKey());
                 dos.writeInt(digitalSignature.length);
@@ -411,7 +410,7 @@ public class AuthenticatedPerfectLink {
             // Update heartbeat
             lastHeartbeat.put(message.getSenderId(), System.currentTimeMillis());
             
-            if (message instanceof DHMessage) { // handle DH Messages (digital signature check)
+            if (message instanceof DHMessage || message instanceof PayloadMessage) { // handle DH and payload messages (digital signature check)
                 
                 PublicKey publicKey = systemConfig.getPublicKeys().get(message.getSenderId());
                 if (publicKey == null) {
@@ -639,7 +638,7 @@ public class AuthenticatedPerfectLink {
      */
     public void diffieHellmanReplica() {
 
-        dhManager.startExchangesWithAllPeers();
+        dhManager.startExchangesWithPeers();
 
         while (systemConfig.getSymmetricKeys().size() < systemConfig.getQuorumSize() ) {
             try { Thread.sleep(100); } catch (Exception e) {}

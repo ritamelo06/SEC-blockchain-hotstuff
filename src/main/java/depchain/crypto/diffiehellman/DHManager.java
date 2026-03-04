@@ -166,13 +166,25 @@ public class DHManager {
         }
     }
 
-    public void startExchangesWithAllPeers() {
+    public void startExchangesWithPeers() {
         
         for (String peerId : dhStates.keySet()) {
 
             // if DH hasn't been done for a peer with lower Id
             if (!systemConfig.hasSymmetricKey(peerId) && 
-            Integer.valueOf(peerId.charAt(1)) < Integer.valueOf(systemConfig.getLocalId().charAt(1))) {
+            Integer.valueOf(peerId.charAt(1)) < Integer.valueOf(systemConfig.getLocalId().charAt(1))) { // TODO trocar isto para ir buscar só o valor
+
+                startExchangeWithPeer(peerId);
+            }
+        }
+    }
+
+    public void startExchangesWithAllPeers() { // DH for clients
+        
+        for (String peerId : dhStates.keySet()) {
+
+            // if DH hasn't been done with that replica
+            if (!systemConfig.hasSymmetricKey(peerId)) { // TODO trocar isto para ir buscar só o valor
 
                 startExchangeWithPeer(peerId);
             }
