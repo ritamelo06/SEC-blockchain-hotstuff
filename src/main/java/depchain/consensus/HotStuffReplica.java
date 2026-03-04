@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -21,7 +22,6 @@ import depchain.consensus.messages.NewViewMessage;
 import depchain.consensus.messages.PreCommitMessage;
 import depchain.consensus.messages.PrepareMessage;
 import depchain.consensus.messages.VoteMessage;
-import depchain.crypto.diffiehellman.DHMessage;
 import depchain.network.AuthenticatedPerfectLink;
 import depchain.network.Message;
 import depchain.network.Message.MessageType;
@@ -55,6 +55,9 @@ public class HotStuffReplica {
         MessageType.CONSENSUS_VOTE_COMMIT,
         MessageType.DH_KEY_EXCHANGE
     );
+    // view number -> (MessageType -> queue of messages for that view)
+    private final Map<Long, Map<MessageType, BlockingQueue<Message>>> viewMessageStore = new ConcurrentHashMap<>();
+    
     private final Map<MessageType, BlockingQueue<Message>> messageStore = new EnumMap<>(MessageType.class);
 
     private AuthenticatedPerfectLink link;
@@ -93,7 +96,7 @@ public class HotStuffReplica {
                 messageStore.put(t, new LinkedBlockingQueue<>());   
 
         } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Failed to initialize AuthenticatedPerfectLink from HotStuffReplica");
+            LOGGER.log(Level.SEVERE, "Failed to initialize HotStuffReplica");
         }
     }
 
@@ -118,6 +121,7 @@ public class HotStuffReplica {
                 startReplica();
 
             this.currentView = getNextView();
+            // TODO  update message store
             messageStore.values().forEach(BlockingQueue::clear);
 
         }
@@ -166,7 +170,12 @@ public class HotStuffReplica {
     }
     
     private void startLeader() {
-
+        // Leader sends newView message to itself, because it is part of the quorum (n-f)
+        QuorumCertificate prepareQC = blockchain.getHighQC();
+        NewViewMessage msg = new NewViewMessage(systemConfig.getLocalId(), currentView - 1, prepareQC);
+        // TODO: update to new message storage
+        messageStore.get(MessageType.CONSENSUS_NEW_VIEW).offer(msg);
+        
         // PREPARE phase
         List<NewViewMessage> newViewMsgs = waitForMessages(MessageType.CONSENSUS_NEW_VIEW);
         if (newViewMsgs == null) {
@@ -186,17 +195,28 @@ public class HotStuffReplica {
         link.broadcast(prepareMessage);
 
         // PRE-COMMIT phase
+        // leader (also) votes for the block he proposed
+        VoteMessage voteMessage = new VoteMessage(systemConfig.getLocalId(), currentView, 
+            MessageType.CONSENSUS_VOTE_PREPARE, prepareMessage.getProposal().getHash());
+        messageStore.get(MessageType.CONSENSUS_VOTE_PREPARE).offer(voteMessage);
+        
         List<VoteMessage> prepareVotes = waitForMessages(MessageType.CONSENSUS_VOTE_PREPARE);
         if (prepareVotes == null) {
             LOGGER.warning("Timeout waiting for PREPARE, moving to next view");
             return;
         }
-        QuorumCertificate prepareQC = createQC(prepareVotes);
+        prepareQC = createQC(prepareVotes);
         blockchain.setPrepareQC(prepareQC);
         PreCommitMessage preCommitMessage = new PreCommitMessage(systemConfig.getLocalId(), currentView, prepareQC);
         link.broadcast(preCommitMessage);
         
         // COMMIT phase
+
+        // leader (also) votes for the block he proposed
+        voteMessage = new VoteMessage(systemConfig.getLocalId(), currentView, 
+            MessageType.CONSENSUS_VOTE_PRE_COMMIT, preCommitMessage.getPrepareQC().getBlockHash());
+        messageStore.get(MessageType.CONSENSUS_VOTE_PRE_COMMIT).offer(voteMessage);
+        
         List<VoteMessage> preCommitVotes = waitForMessages(MessageType.CONSENSUS_VOTE_PRE_COMMIT);
         if (preCommitVotes == null) {
             LOGGER.warning("Timeout waiting for PRE_COMMIT, moving to next view");
@@ -208,6 +228,12 @@ public class HotStuffReplica {
         link.broadcast(commitMessage);
 
         // DECIDE phase
+
+        // leader (also) votes for the block he proposed
+        voteMessage = new VoteMessage(systemConfig.getLocalId(), currentView, 
+            MessageType.CONSENSUS_VOTE_COMMIT, commitMessage.getPreCommitQC().getBlockHash());
+        messageStore.get(MessageType.CONSENSUS_VOTE_COMMIT).offer(voteMessage);
+
         List<VoteMessage> commitVotes = waitForMessages(MessageType.CONSENSUS_VOTE_COMMIT);
         if (commitVotes == null) {
             LOGGER.warning("Timeout waiting for COMMIT, moving to next view");
@@ -223,7 +249,8 @@ public class HotStuffReplica {
 
     private <T extends Message> List<T> waitForMessages(MessageType type) {
         List<T> messages = new ArrayList<>();
-        BlockingQueue<Message> queue = messageStore.get(type);
+        
+        BlockingQueue<Message> queue = getQueue(currentView, type);  // get view/type-specific queue 
         long deadline = System.currentTimeMillis() + VIEW_TIMEOUT_MS;
 
         for (int i = 0; i < systemConfig.getQuorumSize(); i++) {
@@ -349,9 +376,9 @@ public class HotStuffReplica {
     }
     
     private Message waitForMessage(MessageType type) {
+        BlockingQueue<Message> queue = getQueue(currentView, type);    // get view/type-specific view
         try {
-            Message msg = messageStore.get(type)
-                .poll(VIEW_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            Message msg = queue.poll(VIEW_TIMEOUT_MS, TimeUnit.MILLISECONDS);
             return (Message)msg;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -399,39 +426,52 @@ public class HotStuffReplica {
         LOGGER.info("Sent " + type + " vote for view " + currentView);
     }
     
+    // TODO update message store!
     private void handleNewView(NewViewMessage msg) {
         // Only store matchingMsg(m, new-view, curView − 1)
-        if (msg.getViewNumber() == currentView - 1)
+        if (msg.getViewNumber() >= currentView - 1)
+            
             messageStore.get(MessageType.CONSENSUS_NEW_VIEW).offer(msg);
     }
 
     private void handlePrepare(PrepareMessage msg, ProcessId sender) {
-         if (isLeader(sender) && msg.getViewNumber() == currentView)
-            messageStore.get(MessageType.CONSENSUS_PREPARE).offer(msg);
+        // ignore prepare from previous views
+        if (isLeader(sender) && msg.getViewNumber() >= currentView)
+            getQueue(msg.getViewNumber(), MessageType.CONSENSUS_PREPARE).offer(msg);  // store in specific view/type queue
+            // messageStore.get(MessageType.CONSENSUS_PREPARE).offer(msg);   remove
     }
 
     private void handleVote(VoteMessage vote, ProcessId sender) {
-        if (vote.getViewNumber() == currentView)
-            messageStore.get(vote.getType()).offer(vote);
+        // check view number and replica isn't voting twice
+        if (vote.getViewNumber() >= currentView && peerSentMessage(sender, vote.getType()))
+            getQueue(vote.getViewNumber(), vote.getType()).offer(vote);
+            //messageStore.get(vote.getType()).offer(vote);   remove
     }
     
     private void handlePreCommit(PreCommitMessage msg, ProcessId sender) {
-         if (isLeader(sender) && msg.getViewNumber() == currentView)
-            messageStore.get(MessageType.CONSENSUS_PRE_COMMIT).offer(msg);
+        if (isLeader(sender) && msg.getViewNumber() >= currentView)
+            getQueue(msg.getViewNumber(), MessageType.CONSENSUS_PRE_COMMIT).offer(msg);
+            // messageStore.get(MessageType.CONSENSUS_PRE_COMMIT).offer(msg);  remove
     }
 
     private void handleCommit(CommitMessage msg, ProcessId sender) {
-        if (isLeader(sender) && msg.getViewNumber() == currentView)
-            messageStore.get(MessageType.CONSENSUS_COMMIT).offer(msg);
+        if (isLeader(sender) && msg.getViewNumber() >= currentView)
+            getQueue(msg.getViewNumber(), MessageType.CONSENSUS_COMMIT).offer(msg);
+            // messageStore.get(MessageType.CONSENSUS_COMMIT).offer(msg);
     }
 
     private void handleDecide(DecideMessage msg, ProcessId sender) {
-        if (isLeader(sender) && msg.getViewNumber() == currentView)
-            messageStore.get(MessageType.CONSENSUS_DECIDE).offer(msg);
+        if (isLeader(sender) && msg.getViewNumber() >= currentView)
+            getQueue(msg.getViewNumber(), MessageType.CONSENSUS_DECIDE).offer(msg);
+            //messageStore.get(MessageType.CONSENSUS_DECIDE).offer(msg);
     }
-    
-    private void handleDHMessage(DHMessage msg, ProcessId sender) {
-        messageStore.get(MessageType.DH_KEY_EXCHANGE).offer(msg);
+
+    private boolean peerSentMessage(ProcessId peer, MessageType type) {
+        for (Message message : messageStore.get(type)) {
+            if (message.getSenderId() == peer.getId())
+                return true;
+        }
+        return false;
     }
 
     private QuorumCertificate createQC(List<VoteMessage> votes) {
@@ -457,5 +497,12 @@ public class HotStuffReplica {
 
     private long getNextView() {
         return currentView + 1;
+    }
+
+    // get a message queue for a specific view number and message type
+    private BlockingQueue<Message> getQueue(long view, MessageType type) {
+        return viewMessageStore
+            .computeIfAbsent(view, v -> new EnumMap<>(MessageType.class))
+            .computeIfAbsent(type, t -> new LinkedBlockingQueue<>());
     }
 }

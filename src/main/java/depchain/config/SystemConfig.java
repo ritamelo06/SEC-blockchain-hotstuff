@@ -43,8 +43,14 @@ public class SystemConfig {
         Properties props = new Properties(); 
         props.load(new FileInputStream("src/main/resources/config.properties"));
 
+        this.faultyPeers = Integer.parseInt(props.getProperty("n.faulty.peers"));
+
         this.peers = new HashMap<>();
         String[] peerIds = props.getProperty("peers.ids").split(",");
+        
+        if (peerIds.length < 3 * this.faultyPeers + 1) 
+            throw new Exception("Not enough total peers for the number of faulty peers.");
+        
         for (String pid : peerIds) {
 
             String host = props.getProperty("peer." + pid + ".host");
@@ -62,7 +68,6 @@ public class SystemConfig {
             
             clients.put(cid, new ProcessId(cid, InetAddress.getByName(host), port));
         }
-
         
         String keyDir = props.getProperty("keys.dir");
         this.privateKey = CryptoUtils.readRsaPrivateKey(keyDir + props.getProperty("key.private." + id));
@@ -75,7 +80,6 @@ public class SystemConfig {
             publicKeys.put(cid, CryptoUtils.readRsaPublicKey(keyDir + props.getProperty("key.public." + cid)));
         }
 
-
         this.localProcess = peers.get(id) == null ? clients.get(id) : peers.get(id);
 
         this.retransmitTimeoutMs = Integer.parseInt(props.getProperty("retransmitTimeoutMs"));
@@ -84,7 +88,6 @@ public class SystemConfig {
         this.failureDetectionTimeoutMs = Integer.parseInt(props.getProperty("failureDetectionTimeoutMs"));
         this.dhTimeoutMs = Integer.parseInt(props.getProperty("dhTimeoutMs"));
 
-        this.faultyPeers = Integer.parseInt(props.getProperty("n.faulty.peers"));
         this.quorumSize = 2 * this.faultyPeers + 1;
         this.symmetricKeys = new ConcurrentHashMap<>();
 
