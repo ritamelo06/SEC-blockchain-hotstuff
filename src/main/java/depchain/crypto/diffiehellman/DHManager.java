@@ -27,7 +27,7 @@ public class DHManager {
         this.link = link;
         this.dhTimeoutMs = systemConfig.getDhTimeoutMs(); 
 
-        for (String peerId : systemConfig.getPeers().keySet()) {
+        for (String peerId : systemConfig.getProcessIds().keySet()) {
             if (peerId != systemConfig.getLocalId()) {
                 try {
                     dhStates.put(peerId, new DHState(peerId));
@@ -36,8 +36,6 @@ public class DHManager {
                 }
             }
         }
-        // control timeouts
-        //scheduler.scheduleAtFixedRate(this::checkTimeouts, dhTimeoutMs, dhTimeoutMs, TimeUnit.MILLISECONDS);
     }
 
     public void startExchangeWithPeer(String peerId) {
@@ -105,7 +103,7 @@ public class DHManager {
                     state.getEphemeralPublicKey(),   // send ephemeral public key to peer
                     systemConfig.getPrivateKey()     // private key to sign  DHMessage
             );
-            link.send(pubKeyMsg, systemConfig.getPeers().get(senderId));
+            link.send(pubKeyMsg, systemConfig.getProcessId(senderId));
             
             // Compute symmetric key if we already have both public keys
             computeSecretIfReady(senderId);
@@ -166,13 +164,13 @@ public class DHManager {
         }
     }
 
-    public void startExchangesWithPeers() {
+    public void startExchangesWithOtherPeers() { // DH for replicas
         
         for (String peerId : dhStates.keySet()) {
 
             // if DH hasn't been done for a peer with lower Id
-            if (!systemConfig.hasSymmetricKey(peerId) && 
-            Integer.valueOf(peerId.charAt(1)) < Integer.valueOf(systemConfig.getLocalId().charAt(1))) { // TODO trocar isto para ir buscar só o valor
+            if (!systemConfig.hasSymmetricKey(peerId) && systemConfig.isPeer(peerId) &&
+            numericId(peerId) < numericId(systemConfig.getLocalId())) {
 
                 startExchangeWithPeer(peerId);
             }
@@ -184,11 +182,15 @@ public class DHManager {
         for (String peerId : dhStates.keySet()) {
 
             // if DH hasn't been done with that replica
-            if (!systemConfig.hasSymmetricKey(peerId)) { // TODO trocar isto para ir buscar só o valor
+            if (!systemConfig.hasSymmetricKey(peerId) && systemConfig.isPeer(peerId)) {
 
                 startExchangeWithPeer(peerId);
             }
         }
+    }
+
+    private static int numericId(String id) {
+        return Integer.parseInt(id.substring(1));
     }
 
     public void shutdown() {

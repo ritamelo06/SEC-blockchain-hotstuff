@@ -114,6 +114,11 @@ public class SystemConfig {
     public boolean isPeer(String id) {
         return getPeers().get(id) != null;
     }
+    public Map<String, ProcessId> getProcessIds() {
+        Map<String, ProcessId> result = new HashMap<>(peers);
+        result.putAll(clients);
+        return result;
+    }
     
     public KeyShare getMyKeyShare() { return myKeyShare; }
     public GroupKey getGroupKey()   { return groupKey; }
