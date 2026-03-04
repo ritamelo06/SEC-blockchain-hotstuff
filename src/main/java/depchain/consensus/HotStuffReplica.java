@@ -3,7 +3,6 @@ package depchain.consensus;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -45,19 +44,10 @@ public class HotStuffReplica {
     // hasVotedInPhase for PREPARE, PRE_COMMIT, COMMIT
     private boolean[] hasVotedInPhase = {false, false, false};
 
+    private byte[] currentProposalHash = null;
+
     private final BlockingDeque<byte[]> pendingCommands = new LinkedBlockingDeque<>();
 
-    private static final EnumSet<MessageType> CONSENSUS_TYPES = EnumSet.of(
-        MessageType.CONSENSUS_NEW_VIEW,
-        MessageType.CONSENSUS_PREPARE,
-        MessageType.CONSENSUS_PRE_COMMIT,
-        MessageType.CONSENSUS_COMMIT,
-        MessageType.CONSENSUS_DECIDE,
-        MessageType.CONSENSUS_VOTE_PREPARE,
-        MessageType.CONSENSUS_VOTE_PRE_COMMIT,
-        MessageType.CONSENSUS_VOTE_COMMIT,
-        MessageType.DH_KEY_EXCHANGE
-    );
     // view number -> (MessageType -> queue of messages for that view and type)
     private final Map<Long, Map<MessageType, BlockingQueue<Message>>> viewMessageStore = new ConcurrentHashMap<>();
     
@@ -169,6 +159,7 @@ public class HotStuffReplica {
 
     private void startLeader() {
         Arrays.fill(hasVotedInPhase, false);
+        currentProposalHash = null;
 
         QuorumCertificate prepareQC = blockchain.getHighQC();
         NewViewMessage msg = new NewViewMessage(systemConfig.getLocalId(), currentView - 1, prepareQC);
@@ -190,6 +181,7 @@ public class HotStuffReplica {
             return;
         }
         Block curProposal = createLeaf(highQC.getBlockHash(), command);
+        currentProposalHash = curProposal.getHash();
         PrepareMessage prepareMessage = new PrepareMessage(systemConfig.getLocalId(), currentView, curProposal, highQC);
         link.broadcast(prepareMessage);
 
@@ -346,6 +338,12 @@ public class HotStuffReplica {
             return;
         }
 
+        // Byzantine leader might send a valid QC for a different block to swap what gets locked
+        if (!Arrays.equals(preCommitMessage.getPrepareQC().getBlockHash(), prepareMessage.getProposal().getHash())) {
+            LOGGER.warning("PRE_COMMIT QC block hash mismatch with PREPARE proposal — possible Byzantine leader");
+            return;
+        }
+
         blockchain.setPrepareQC(preCommitMessage.getPrepareQC());
 
         // send precommit vote to leader
@@ -363,6 +361,11 @@ public class HotStuffReplica {
             return;
         }
 
+        if (!Arrays.equals(commitMessage.getPreCommitQC().getBlockHash(), prepareMessage.getProposal().getHash())) {
+            LOGGER.warning("COMMIT QC block hash mismatch with PREPARE proposal — possible Byzantine leader");
+            return;
+        }
+
         blockchain.setLockQC(commitMessage.getPreCommitQC());
 
         // send commit vote to leader
@@ -375,16 +378,24 @@ public class HotStuffReplica {
             return;
         }
 
-        if (blockchain.verifyQC(decideMessage.getCommitQC())) {
-            blockchain.executeBlock(decideMessage.getCommitQC().getBlockHash());
-            blockchain.markViewDecided(currentView);
-            
-            Iterator<byte[]> it = pendingCommands.iterator();
-            while (it.hasNext()) {
-                if (Arrays.equals(it.next(), decidedCommand)) {
-                    it.remove();
-                    break;
-                }
+        if (!blockchain.verifyQC(decideMessage.getCommitQC())) {
+            LOGGER.warning("Invalid DECIDE QC");
+            return;
+        }
+
+        if (!Arrays.equals(decideMessage.getCommitQC().getBlockHash(), prepareMessage.getProposal().getHash())) {
+            LOGGER.warning("DECIDE QC block hash mismatch with PREPARE proposal — possible Byzantine leader");
+            return;
+        }
+
+        blockchain.executeBlock(decideMessage.getCommitQC().getBlockHash());
+        blockchain.markViewDecided(currentView);
+
+        Iterator<byte[]> it = pendingCommands.iterator();
+        while (it.hasNext()) {
+            if (Arrays.equals(it.next(), decidedCommand)) {
+                it.remove();
+                break;
             }
         }
     }
@@ -441,8 +452,16 @@ public class HotStuffReplica {
     }
     
     private void handleNewView(NewViewMessage msg) {
+        // TODO: Maybe we could add sender parameter to identify fauly replica
+        // Verify the carried QC before queueing — a Byzantine replica could advertise a
+        // fake high-view QC to occupy a quorum slot and trick the leader into extending
+        // from a non-existent parent block.
+        if (!blockchain.verifyQC(msg.getQuorumCertificate())) {
+            LOGGER.warning("Rejected NEW_VIEW from " + msg.getSenderId() + " with invalid QC");
+            return;
+        }
         if (msg.getViewNumber() >= currentView - 1)
-            getQueue(msg.getViewNumber(), MessageType.CONSENSUS_NEW_VIEW).offer(msg);  // TODO double-check new view logic!)
+            getQueue(msg.getViewNumber(), MessageType.CONSENSUS_NEW_VIEW).offer(msg);
     }
 
     private void handlePrepare(PrepareMessage msg, ProcessId sender) {
@@ -474,6 +493,18 @@ public class HotStuffReplica {
     }
 
     private void handleVote(VoteMessage vote, ProcessId sender) {
+        // Reject votes with no threshold signature share — a Byzantine replica may omit
+        // the share to poison the QC without providing a traceable partial signature.
+        if (vote.getSigShare() == null) {
+            LOGGER.warning("Rejected vote with null SigShare from " + sender.getId());
+            return;
+        }
+        // Reject votes for a block other than the one this leader proposed — a Byzantine
+        // replica may vote on a different hash to steer the QC or occupy a quorum slot.
+        if (currentProposalHash != null && !Arrays.equals(vote.getBlockHash(), currentProposalHash)) {
+            LOGGER.warning("Rejected vote from " + sender.getId() + " with wrong block hash");
+            return;
+        }
         // check view number and replica isn't voting twice
         if (vote.getViewNumber() >= currentView && !peerSentMessage(sender, vote.getType()))
             getQueue(vote.getViewNumber(), vote.getType()).offer(vote);
