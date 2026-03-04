@@ -169,8 +169,7 @@ public class DHManager {
         for (String peerId : dhStates.keySet()) {
 
             // if DH hasn't been done for a peer with lower Id
-            if (!systemConfig.hasSymmetricKey(peerId) && systemConfig.isPeer(peerId) &&
-            numericId(peerId) < numericId(systemConfig.getLocalId())) {
+            if (systemConfig.isPeer(peerId) && numericId(peerId) < numericId(systemConfig.getLocalId())) {
 
                 startExchangeWithPeer(peerId);
             }
@@ -182,7 +181,7 @@ public class DHManager {
         for (String peerId : dhStates.keySet()) {
 
             // if DH hasn't been done with that replica
-            if (!systemConfig.hasSymmetricKey(peerId) && systemConfig.isPeer(peerId)) {
+            if (systemConfig.isPeer(peerId)) {
 
                 startExchangeWithPeer(peerId);
             }
