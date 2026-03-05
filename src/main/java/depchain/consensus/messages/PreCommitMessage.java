@@ -1,5 +1,6 @@
 package depchain.consensus.messages;
 
+import depchain.blockchain.Block;
 import depchain.consensus.QuorumCertificate;
 
 /**
@@ -9,7 +10,6 @@ public class PreCommitMessage extends ConsensusMessage {
 
     private static final long serialVersionUID = 1L;
 
-    private byte[] blockHash;
     private final QuorumCertificate prepareQC;
 
     public PreCommitMessage(String senderId, long viewNumber, QuorumCertificate prepareQC) {
@@ -17,7 +17,7 @@ public class PreCommitMessage extends ConsensusMessage {
         this.prepareQC = prepareQC;
     }
     
-    public byte[] getBlockHash() { return blockHash; }
+    public Block getBlock() { return prepareQC.getBlock(); };
     public QuorumCertificate getPrepareQC() { return prepareQC; }
 
     @Override

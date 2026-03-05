@@ -12,6 +12,7 @@ import java.util.logging.Logger;
 import depchain.config.SystemConfig;
 import depchain.consensus.QuorumCertificate;
 import depchain.consensus.messages.PrepareMessage;
+import depchain.network.Message.MessageType;
 import depchain.threshsig.SigShare;
 
 public class BlockchainService {
@@ -35,7 +36,7 @@ public class BlockchainService {
         blockStore.put(bytesToHex(genesisBlock.getHash()), genesisBlock);
         
         this.lockedQC = null;
-        this.prepareQC = null;
+        this.prepareQC = new QuorumCertificate(MessageType.CONSENSUS_PREPARE, 0, genesisBlock, null, true);
     }
 
     public QuorumCertificate getHighQC() { return prepareQC; }
@@ -65,6 +66,11 @@ public class BlockchainService {
     public boolean verifyQC(QuorumCertificate qc) {
         if (qc == null) return false;
 
+        // TODO: NOT SECURE AGAINST fake high view QC attack!!!!
+        // leader checks if is the first QC on the blockchain 
+        if (qc.getIsGenesisQC())
+            return true;
+
         SigShare[] sigShares = qc.getSigShares();
         int k = systemConfig.getGroupKey().getK();
         int l = systemConfig.getGroupKey().getL();
@@ -87,6 +93,7 @@ public class BlockchainService {
                 systemConfig.getGroupKey().getExponent()
             );
         } catch (Exception e) {
+            // TODO WARNING: Threshold QC verification failed: Threshold Signature Exception: Null signature
             LOGGER.warning("Threshold QC verification failed: " + e.getMessage());
             return false;
         }
@@ -113,11 +120,10 @@ public class BlockchainService {
         return justifyQC.getViewNumber() > lockedQC.getViewNumber(); 
     }
 
-    public Block createBlock(Block parent, byte[] command, long viewNumber) {
-        byte[] parentHash = (parent != null) ? parent.getHash() : null;
-        Block newBlock = new Block(parentHash, command, viewNumber);
-        blockStore.put(bytesToHex(newBlock.getHash()), newBlock);
-        return newBlock;
+    public Block addBlock(Block block) {
+        if (block == null) return null;
+        blockStore.put(bytesToHex(block.getHash()), block);
+        return block;
     }
 
     public Block getBlock(byte[] blockHash) {
@@ -175,20 +181,11 @@ public class BlockchainService {
         return true;
     }
 
-    public void executeBlock(byte[] blockHash) {
-
-        Block block = getBlock(blockHash);
-
-        if (block == null) return;
+    public void executeBlock(Block block) {
+        // append to blockchain
+        addBlock(block);
         
-        LOGGER.info("Executing block at height " + block.getViewNumber());
-        
-        // In a real implementation, this would:
-        // 1. Apply transactions to state
-        // 2. Update UTXO set / account balances
-        // 3. Emit events
-        // 4. Add to canonical chain
-        
+        LOGGER.info("Executing block at view " + block.getViewNumber()); 
     }
 
     private byte[] createVoteDigest(QuorumCertificate qc) {

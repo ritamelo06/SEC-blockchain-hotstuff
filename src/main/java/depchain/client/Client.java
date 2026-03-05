@@ -17,6 +17,8 @@ import java.util.concurrent.BlockingQueue;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+// TODO: Client should wait for f+1 identical responses  in append command!!!
+// TODO: Append and read (extra) commands need to be added.
 public class Client {
     
     private static final Logger LOGGER = Logger.getLogger(Client.class.getName());
@@ -33,18 +35,6 @@ public class Client {
             @Override
             public void onMessage(Message message, ProcessId sender) {
                 handleMessage(message, sender);
-            }
-            
-            @Override
-            public void onSendFailure(Message message, ProcessId destination, String reason) {
-                System.err.println("Failed to send to " + destination + ": " + reason);
-                //handleSendFailure(message, destination, reason);
-            }
-            
-            @Override
-            public void onPeerSuspected(String peerId, long lastSeen) {
-                System.out.println("Peer " + peerId + " suspected faulty");
-                //handlePeerSuspected(peerId, lastSeen);
             }
         };
 
@@ -93,11 +83,15 @@ public class Client {
     }
 
     private void handleMessage(Message message, ProcessId sender) {
-        // no messages are supposed to get here
-        // client only receives ACKS (handled by APL) and DHMessages (handled by DHManager)
+        // client already receives ACKS (handled by APL) and DHMessages (handled by DHManager)
         switch (message.getType()) {
-            default:
+            case CLIENT_REPLY:
+                handleClientReply((PayloadMessage)message, sender);
                 break;
         }
+    }
+
+    private void handleClientReply(PayloadMessage message, ProcessId sender) {
+        System.out.println("Received confirmation of command execution from " + sender.getId());
     }
 }

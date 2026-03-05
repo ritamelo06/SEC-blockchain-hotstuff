@@ -27,7 +27,6 @@ public class SystemConfig {
     private final Map<String, PublicKey> publicKeys;
 
     private final int retransmitTimeoutMs;
-    private final int maxRetransmits;
     private final int heartbeatIntervalMs;
     private final int failureDetectionTimeoutMs;
     private final int dhTimeoutMs;
@@ -35,8 +34,8 @@ public class SystemConfig {
     private final int faultyPeers;
     private final int quorumSize;
 
-    private final KeyShare myKeyShare;
-    private final GroupKey groupKey;
+    private KeyShare myKeyShare;
+    private GroupKey groupKey;
 
     public SystemConfig(String id) throws Exception {
 
@@ -83,7 +82,6 @@ public class SystemConfig {
         this.localProcess = peers.get(id) == null ? clients.get(id) : peers.get(id);
 
         this.retransmitTimeoutMs = Integer.parseInt(props.getProperty("retransmitTimeoutMs"));
-        this.maxRetransmits = Integer.parseInt(props.getProperty("maxRetransmits"));
         this.heartbeatIntervalMs = Integer.parseInt(props.getProperty("heartbeatIntervalMs"));
         this.failureDetectionTimeoutMs = Integer.parseInt(props.getProperty("failureDetectionTimeoutMs"));
         this.dhTimeoutMs = Integer.parseInt(props.getProperty("dhTimeoutMs"));
@@ -91,10 +89,12 @@ public class SystemConfig {
         this.quorumSize = 2 * this.faultyPeers + 1;
         this.symmetricKeys = new ConcurrentHashMap<>();
 
-        String shareFile = keyDir + props.getProperty("key.thresh.share." + id);
-        String groupFile = keyDir + props.getProperty("key.thresh.group");
-        this.myKeyShare = ThresholdKeySetup.loadKeyShare(shareFile);
-        this.groupKey   = ThresholdKeySetup.loadGroupKey(groupFile);
+        if (isPeer(id)) {
+            String shareFile = keyDir + props.getProperty("key.thresh.share." + id);
+            String groupFile = keyDir + props.getProperty("key.thresh.group");
+            this.myKeyShare = ThresholdKeySetup.loadKeyShare(shareFile);
+            this.groupKey   = ThresholdKeySetup.loadGroupKey(groupFile);
+        }
     }
     
     public boolean hasSymmetricKey(String peerId) {
@@ -117,6 +117,9 @@ public class SystemConfig {
     public boolean isPeer(String id) {
         return getPeers().get(id) != null;
     }
+    public boolean isClient(String id) {
+        return getClients().get(id) != null;
+    }
     public Map<String, ProcessId> getProcessIds() {
         Map<String, ProcessId> result = new HashMap<>(peers);
         result.putAll(clients);
@@ -127,7 +130,6 @@ public class SystemConfig {
     public GroupKey getGroupKey()   { return groupKey; }
 
     public int getRetransmitTimeoutMs() { return retransmitTimeoutMs; }
-    public int getMaxRetransmits() { return maxRetransmits; }
     public int getHeartbeatIntervalMs() { return heartbeatIntervalMs; }
     public int getFailureDetectionTimeoutMs() { return failureDetectionTimeoutMs; }
     public int getDhTimeoutMs() { return dhTimeoutMs; }

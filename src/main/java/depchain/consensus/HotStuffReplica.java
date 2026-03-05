@@ -55,7 +55,7 @@ public class HotStuffReplica {
     private SystemConfig systemConfig;
     private final MessageHandler messageHandler;
 
-    private BlockchainService blockchain; // For Step 6
+    private BlockchainService blockchain;
     
     public HotStuffReplica(String replicaId) {
 
@@ -63,18 +63,6 @@ public class HotStuffReplica {
             @Override
             public void onMessage(Message message, ProcessId sender) {
                 handleMessage(message, sender);
-            }
-            
-            @Override
-            public void onSendFailure(Message message, ProcessId destination, String reason) {
-                System.err.println("Failed to send to " + destination + ": " + reason);
-                //handleSendFailure(message, destination, reason);
-            }
-            
-            @Override
-            public void onPeerSuspected(String peerId, long lastSeen) {
-                System.out.println("Peer " + peerId + " suspected faulty");
-                //handlePeerSuspected(peerId, lastSeen);
             }
         };
 
@@ -168,10 +156,6 @@ public class HotStuffReplica {
        
         // PREPARE phase
         List<NewViewMessage> newViewMsgs = waitForMessages(MessageType.CONSENSUS_NEW_VIEW, currentView - 1);
-        if (newViewMsgs == null) {
-            LOGGER.warning("Timeout waiting for NEW_VIEW, moving to next view");
-            return;
-        }
         QuorumCertificate highQC = getHighQC(newViewMsgs);
         byte[] command;
         try {
@@ -187,16 +171,11 @@ public class HotStuffReplica {
 
         // Leader also votes directly
         VoteMessage voteMessage = new VoteMessage(systemConfig.getLocalId(), currentView, 
-            MessageType.CONSENSUS_VOTE_PREPARE, prepareMessage.getProposal().getHash());
+            MessageType.CONSENSUS_VOTE_PREPARE, prepareMessage.getProposal());
         getQueue(currentView, MessageType.CONSENSUS_VOTE_PREPARE).offer(voteMessage);
         
         // PRE-COMMIT phase
         List<VoteMessage> prepareVotes = waitForMessages(MessageType.CONSENSUS_VOTE_PREPARE, currentView);
-        if (prepareVotes == null) {
-            LOGGER.warning("Timeout waiting for PREPARE votes, moving to next view");
-            pendingCommands.offerFirst(command);
-            return;
-        }
         prepareQC = createQC(prepareVotes);
         blockchain.setPrepareQC(prepareQC);
         PreCommitMessage preCommitMessage = new PreCommitMessage(systemConfig.getLocalId(), currentView, prepareQC);
@@ -204,16 +183,12 @@ public class HotStuffReplica {
         
         // Leader also votes directly
         voteMessage = new VoteMessage(systemConfig.getLocalId(), currentView, 
-            MessageType.CONSENSUS_VOTE_PRE_COMMIT, preCommitMessage.getPrepareQC().getBlockHash());
+            MessageType.CONSENSUS_VOTE_PRE_COMMIT, preCommitMessage.getBlock());
         getQueue(currentView, MessageType.CONSENSUS_VOTE_PRE_COMMIT).offer(voteMessage);  
         
         // COMMIT phase
         List<VoteMessage> preCommitVotes = waitForMessages(MessageType.CONSENSUS_VOTE_PRE_COMMIT, currentView);
-        if (preCommitVotes == null) {
-            LOGGER.warning("Timeout waiting for PRE_COMMIT votes, moving to next view");
-            pendingCommands.offerFirst(command);
-            return;
-        }
+        
         QuorumCertificate preCommitQC = createQC(preCommitVotes);
         blockchain.setLockQC(preCommitQC);
         CommitMessage commitMessage = new CommitMessage(systemConfig.getLocalId(), currentView, preCommitQC);
@@ -221,72 +196,41 @@ public class HotStuffReplica {
 
         // Leader also votes directly
         voteMessage = new VoteMessage(systemConfig.getLocalId(), currentView, 
-            MessageType.CONSENSUS_VOTE_COMMIT, commitMessage.getPreCommitQC().getBlockHash());
+            MessageType.CONSENSUS_VOTE_COMMIT, commitMessage.getBlock());
         getQueue(currentView, MessageType.CONSENSUS_VOTE_COMMIT).offer(voteMessage);
 
         // DECIDE phase
         List<VoteMessage> commitVotes = waitForMessages(MessageType.CONSENSUS_VOTE_COMMIT, currentView);
-        if (commitVotes == null) {
-            LOGGER.warning("Timeout waiting for COMMIT votes, moving to next view");
-            pendingCommands.offerFirst(command);
-            return;
-        }
+
         QuorumCertificate commitQC = createQC(commitVotes);
         DecideMessage decideMessage = new DecideMessage(systemConfig.getLocalId(), currentView, commitQC);
         link.broadcast(decideMessage);
 
-        blockchain.executeBlock(commitQC.getBlockHash());
+        blockchain.executeBlock(commitQC.getBlock());
         blockchain.markViewDecided(currentView);
     }
 
     private <T extends Message> List<T> waitForMessages(MessageType type, long viewNumber) {
-        List<T> messages = new ArrayList<>(); 
+        List<T> messages = new ArrayList<>();
         BlockingQueue<Message> queue = getQueue(viewNumber, type);
-        long deadline = System.currentTimeMillis() + VIEW_TIMEOUT_MS;
 
         for (int i = 0; i < systemConfig.getQuorumSize(); i++) {
             try {
-                long remainingTime = deadline - System.currentTimeMillis();
-                if (remainingTime <= 0) {
-                    LOGGER.warning("Timeout waiting for " + type + " messages, collected " + 
-                                messages.size() + " out of " + systemConfig.getQuorumSize() + 
-                                " required messages");
-                    break;
-                }
-                
-                Message msg = queue.poll(remainingTime, TimeUnit.MILLISECONDS);
-                if (msg == null) {
-                    LOGGER.warning("Timeout waiting for " + type + " messages, collected " + 
-                                messages.size() + " out of " + systemConfig.getQuorumSize() + 
-                                " required messages");
-                    break;
-                }
-                
+                Message msg = queue.take();
                 messages.add((T) msg);
-            } 
+            }
             catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 LOGGER.warning("Interrupted while waiting for " + type + " messages");
                 break;
             }
         }
-        
-        if (messages.size() < systemConfig.getQuorumSize()) {
-            LOGGER.warning("Failed to collect quorum of " + type + " messages. Moving to next view.");
-            return null;
-        }
-        
         return messages;
     }
     
-    // TODO: review this. maybe we could handle better the message's qc null cases
     private QuorumCertificate getHighQC(List<NewViewMessage> messages) {
         NewViewMessage best = messages.get(0);
         for (NewViewMessage msg : messages) {
-            // if (msg.getQuorumCertificate() == null)
-            //     continue;
-            // if (best.getQuorumCertificate() == null)
-            //     best = msg;
             if (msg.getQuorumCertificate().getViewNumber() > best.getQuorumCertificate().getViewNumber())
                 best = msg;
         }
@@ -330,7 +274,7 @@ public class HotStuffReplica {
         }
 
         // send prepare vote to leader
-        sendVote(prepareMessage.getProposal().getHash(), MessageType.CONSENSUS_VOTE_PREPARE);
+        sendVote(prepareMessage.getProposal(), MessageType.CONSENSUS_VOTE_PREPARE);
 
         // wait for precommit message from leader
         PreCommitMessage preCommitMessage = (PreCommitMessage)waitForMessage(MessageType.CONSENSUS_PRE_COMMIT);
@@ -339,6 +283,7 @@ public class HotStuffReplica {
             return;
         }
 
+        // TODO replica a falhar aqui
         if (!blockchain.verifyQC(preCommitMessage.getPrepareQC())) {
             LOGGER.warning("Invalid PRECOMMIT QC");
             return;
@@ -353,7 +298,7 @@ public class HotStuffReplica {
         blockchain.setPrepareQC(preCommitMessage.getPrepareQC());
 
         // send precommit vote to leader
-        sendVote(preCommitMessage.getPrepareQC().getBlockHash(), MessageType.CONSENSUS_VOTE_PRE_COMMIT);
+        sendVote(preCommitMessage.getPrepareQC().getBlock(), MessageType.CONSENSUS_VOTE_PRE_COMMIT);
 
         // wait for commit message from leader
         CommitMessage commitMessage = (CommitMessage)waitForMessage(MessageType.CONSENSUS_COMMIT);
@@ -375,7 +320,7 @@ public class HotStuffReplica {
         blockchain.setLockQC(commitMessage.getPreCommitQC());
 
         // send commit vote to leader
-        sendVote(commitMessage.getPreCommitQC().getBlockHash(), MessageType.CONSENSUS_VOTE_COMMIT);
+        sendVote(commitMessage.getPreCommitQC().getBlock(), MessageType.CONSENSUS_VOTE_COMMIT);
 
         // wait for decide message from leader
         DecideMessage decideMessage = (DecideMessage)waitForMessage(MessageType.CONSENSUS_DECIDE);
@@ -394,7 +339,7 @@ public class HotStuffReplica {
             return;
         }
 
-        blockchain.executeBlock(decideMessage.getCommitQC().getBlockHash());
+        blockchain.executeBlock(decideMessage.getCommitQC().getBlock());
         blockchain.markViewDecided(currentView);
 
         Iterator<byte[]> it = pendingCommands.iterator();
@@ -417,7 +362,7 @@ public class HotStuffReplica {
         }
     }
 
-    private void sendVote(byte[] blockHash, MessageType type) {
+    private void sendVote(Block block, MessageType type) {
 
         boolean hasVoted = false;
         switch (type) {
@@ -445,7 +390,7 @@ public class HotStuffReplica {
             systemConfig.getLocalId(),
             currentView,
             type,
-            blockHash
+            block
         );
         
         // Produce a threshold partial signature over the vote digest
@@ -458,12 +403,10 @@ public class HotStuffReplica {
     }
     
     private void handleNewView(NewViewMessage msg) {
-        // TODO: Review this. Maybe we could do it a diffenre tway to handle the qc null case
-        // TODO: Maybe we could add sender parameter to identify fauly replica
         // Verify the carried QC before queueing — a Byzantine replica could advertise a
         // fake high-view QC to occupy a quorum slot and trick the leader into extending
         // from a non-existent parent block.
-        if (msg.getQuorumCertificate() != null && !blockchain.verifyQC(msg.getQuorumCertificate())) {
+        if (!blockchain.verifyQC(msg.getQuorumCertificate())) {
             LOGGER.warning("Rejected NEW_VIEW from " + msg.getSenderId() + " with invalid QC");
             return;
         }
@@ -532,14 +475,14 @@ public class HotStuffReplica {
         VoteMessage first = votes.get(0);
         MessageType type      = first.getType();
         long        viewNumber = first.getViewNumber();
-        byte[]      blockHash  = first.getBlockHash();
+        Block      block  = first.getBlock();
 
         // Collect the partial SigShares into an array for the threshold scheme
         SigShare[] sigShares = new SigShare[votes.size()];
         for (int i = 0; i < votes.size(); i++)
             sigShares[i] = votes.get(i).getSigShare();
 
-        return new QuorumCertificate(type, viewNumber, blockHash, sigShares);
+        return new QuorumCertificate(type, viewNumber, block, sigShares, false);
     }
     
     // ==================== UTILITY METHODS ====================

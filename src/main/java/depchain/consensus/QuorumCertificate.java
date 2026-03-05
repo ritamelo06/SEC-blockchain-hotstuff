@@ -2,6 +2,7 @@ package depchain.consensus;
 
 import java.io.Serializable;
 
+import depchain.blockchain.Block;
 import depchain.network.Message.MessageType;
 import depchain.threshsig.SigShare;
 
@@ -15,22 +16,26 @@ public class QuorumCertificate implements Serializable {
 
     private final MessageType type;
     private final long viewNumber;
-    private final byte[] blockHash;
+    private final Block block;
     private final SigShare[] sigShares;
+    private final boolean isGenesisQC;
 
-    public QuorumCertificate(MessageType type, long viewNumber, byte[] blockHash,
-                             SigShare[] sigShares) {
+    public QuorumCertificate(MessageType type, long viewNumber, Block block,
+                             SigShare[] sigShares, boolean isGenesisQC) {
         this.type      = type;
         this.viewNumber = viewNumber;
-        this.blockHash  = blockHash;
+        this.block = block;
         this.sigShares  = sigShares;
+        this.isGenesisQC = isGenesisQC;
     }
 
     public MessageType getType()       { return type; }
     public long        getViewNumber() { return viewNumber; }
-    public byte[]      getBlockHash()  { return blockHash; }
+    public Block       getBlock()      { return this.block; }
+    public byte[]      getBlockHash()  { return block.getHash(); }
     public SigShare[]  getSigShares()  { return sigShares; }
     public int         getSignatureCount() { return sigShares.length; }
+    public boolean getIsGenesisQC() { return this.isGenesisQC; }
 
     @Override
     public String toString() {

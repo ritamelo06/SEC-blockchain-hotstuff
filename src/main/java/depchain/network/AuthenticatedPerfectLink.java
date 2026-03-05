@@ -116,6 +116,7 @@ public class AuthenticatedPerfectLink {
         int retryCount;
         long lastSendTime;
         boolean acked;
+        long delay = 1;
         
         PendingMessage(Message message, ProcessId destination, byte[] signedData) {
             this.message = message;
@@ -132,10 +133,9 @@ public class AuthenticatedPerfectLink {
             retryCount++;
         }
         
-        boolean shouldRetransmit(int timeoutMs, int maxRetries) {
-            if (acked) return false;
-            if (retryCount >= maxRetries) return false;
-            return System.currentTimeMillis() - lastSendTime > timeoutMs;
+        boolean shouldRetransmit() {
+            this.delay = (long) Math.pow(2, retryCount);  // exponential backoff
+            return delay >= System.currentTimeMillis() - lastSendTime;
         }
         
         boolean isExpired(long maxAgeMs) {
@@ -226,7 +226,6 @@ public class AuthenticatedPerfectLink {
                 sendInternal(message, destination);
             } catch (Exception e) {
                 LOGGER.log(Level.SEVERE, "Failed to send message to " + destination, e);
-                notifySendFailure(message, destination, e.getMessage());
             }
         });
     }
@@ -275,12 +274,6 @@ public class AuthenticatedPerfectLink {
                 
             } else { // default communication messages need symmetric key
 
-                if (sharedKey == null) {
-                    LOGGER.warning("Cannot send " + message.getType() + " to " + destination.getId() + 
-                                ": no symmetric key (DH not completed)");
-                    // notifySendFailure(message, destination, "No symmetric key"); ???
-                    return;
-                }
                 byte[] hmac = CryptoUtils.generateHmac(data, sharedKey);
                 dos.writeInt(hmac.length);
                 dos.write(hmac);
@@ -432,7 +425,8 @@ public class AuthenticatedPerfectLink {
             lastHeartbeat.put(message.getSenderId(), System.currentTimeMillis());
             
             if (message instanceof DHMessage || message instanceof PayloadMessage) { // handle DH and payload messages (digital signature check)
-                
+                if (message instanceof PayloadMessage)
+                    System.out.print("message");
                 PublicKey publicKey = systemConfig.getPublicKeys().get(message.getSenderId());
                 if (publicKey == null) {
                     LOGGER.warning("Public key non existent with " + message.getSenderId());
@@ -563,7 +557,7 @@ public class AuthenticatedPerfectLink {
                 continue;
             }
             
-            if (pending.shouldRetransmit(systemConfig.getRetransmitTimeoutMs(), systemConfig.getMaxRetransmits())) {
+            if (pending.shouldRetransmit()) {
                 try {
                     sendPacket(pending.signedData, pending.destination);
                     pending.markSent();
@@ -576,13 +570,6 @@ public class AuthenticatedPerfectLink {
                 }
             }
             
-            // Check if expired (give up)
-            if (pending.retryCount >= systemConfig.getMaxRetransmits()) {
-                LOGGER.warning("❌ Max retransmits reached for seq=" + entry.getKey() + 
-                              " to " + pending.destination.getId());
-                notifySendFailure(pending.message, pending.destination, "Max retransmits exceeded");
-                toRemove.add(entry.getKey());
-            }
         }
         
         // Clean up
@@ -618,8 +605,6 @@ public class AuthenticatedPerfectLink {
                 now - lastSeen > systemConfig.getFailureDetectionTimeoutMs()) {
                 LOGGER.warning("⚠️ Peer " + peerId + " suspected faulty (last seen " + 
                               (now - lastSeen) + "ms ago)");
-                
-                messageHandler.onPeerSuspected(peerId, lastSeen);
             }
         }
     }
@@ -684,41 +669,6 @@ public class AuthenticatedPerfectLink {
     public long getNextSequenceNumber(String destinationId) {
         return nextSeqNumbers.computeIfAbsent(destinationId, k -> new AtomicLong(0)).incrementAndGet();
     }
-    
-    /**
-     * Notify handler of send failure
-     */
-    private void notifySendFailure(Message message, ProcessId destination, String reason) {
-        try {
-            messageHandler.onSendFailure(message, destination, reason);
-        } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Handler threw exception on send failure", e);
-        }
-    }
-    
-    // /**
-    //  * Check if peer is alive
-    //  */
-    // public boolean isPeerAlive(int peerId) {
-    //     Long last = lastHeartbeat.get(peerId);
-    //     return last != null && (System.currentTimeMillis() - last) < systemConfig.getFailureDetectionTimeoutMs();
-    // }
-    
-    // /**
-    //  * Get all alive peers
-    //  */
-    // public Set<Integer> getAlivePeers() {
-    //     Set<Integer> alive = new HashSet<>();
-    //     long now = System.currentTimeMillis();
-        
-    //     for (Map.Entry<Integer, Long> entry : lastHeartbeat.entrySet()) {
-    //         if (now - entry.getValue() < systemConfig.getFailureDetectionTimeoutMs()) {
-    //             alive.add(entry.getKey());
-    //         }
-    //     }
-        
-    //     return alive;
-    // }
     
     /**
      * Close the link

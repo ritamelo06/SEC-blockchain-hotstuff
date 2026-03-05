@@ -17,7 +17,7 @@ public class PayloadMessage extends Message {
     
     @Override
     public String toString() {
-        return String.format("PayloadMessage{sender=%s, payload=%d, msgSeq=%d}",
-                getSenderId(), payload, getSequenceNumber());
+        return String.format("PayloadMessage{sender=%s, payload=%s, msgSeq=%d}",
+                getSenderId(), new String(payload), getSequenceNumber());
     }
 }
