@@ -93,7 +93,7 @@ public class DHManager {
             PublicKey peerPublicKey = msg.getPublicKey();
             state.setPeerPublicKey(peerPublicKey.getEncoded());
 
-            link.sendAckDS(senderId, msg.getSequenceNumber());
+            link.sendAck(senderId, msg.getSequenceNumber());
 
             // Send back our PUBLIC_KEY in response
             DHMessage pubKeyMsg = new DHMessage(
@@ -121,7 +121,7 @@ public class DHManager {
             PublicKey peerPublicKey = msg.getPublicKey();
             state.setPeerPublicKey(peerPublicKey.getEncoded());
 
-            link.sendAckDS(senderId, msg.getSequenceNumber());
+            link.sendAck(senderId, msg.getSequenceNumber());
             
             // Compute symmetric key if we already have both public keys
             computeSecretIfReady(senderId);

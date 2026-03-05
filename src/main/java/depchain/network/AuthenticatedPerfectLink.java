@@ -15,6 +15,8 @@ import java.security.PublicKey;
 import java.security.SignatureException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -35,6 +37,7 @@ import depchain.crypto.CryptoUtils;
 import depchain.crypto.diffiehellman.DHManager;
 import depchain.crypto.diffiehellman.DHMessage;
 import depchain.crypto.diffiehellman.DHMessage.DHMessageType;
+import depchain.network.Message.MessageType;
 
 /**
  * Authenticated Perfect Links implementation.
@@ -64,7 +67,9 @@ public class AuthenticatedPerfectLink {
     // Message tracking
     private final Map<String, AtomicLong> nextSeqNumbers;  // Per destination
     private final Map<MessageKey, Long> deliveredMessages;  // For deduplication (with timestamp)
-    private final Map<Long, PendingMessage> pendingMessages;  // Awaiting ACK
+
+    // seqNumber -> (ProcessId -> PendingMessage)
+    Map<Long, Map<String, PendingMessage>> pendingMessages = new ConcurrentHashMap<>(); // Awaiting ACK
     private final Map<String, Long> lastHeartbeat;  // For failure detection
     
     // Threading
@@ -115,7 +120,7 @@ public class AuthenticatedPerfectLink {
         final long firstSendTime;
         int retryCount;
         long lastSendTime;
-        boolean acked;
+        volatile boolean acked;
         long baseDelay = 1000; // Initial backoff delay in ms
         
         PendingMessage(Message message, ProcessId destination, byte[] signedData) {
@@ -285,14 +290,12 @@ public class AuthenticatedPerfectLink {
         
         // Create pending message for retransmission tracking
         PendingMessage pending = new PendingMessage(message, destination, packetData);
-        pendingMessages.put(message.getSequenceNumber(), pending);
+        pendingMessages.computeIfAbsent(message.getSequenceNumber(), k -> new ConcurrentHashMap<>())
+               .put(destination.getId(), pending);
         
         // Send first time
         sendPacket(packetData, destination);
         pending.markSent();
-        
-        LOGGER.fine("📤 Sent " + message.getType() + " to " + destination.getId() + 
-                   " [seq=" + message.getSequenceNumber() + "]");
     }
     
     /**
@@ -305,76 +308,50 @@ public class AuthenticatedPerfectLink {
         );
         socket.send(packet);
     }
-    
-    /**
-     * Send acknowledgment for messages that use digital signature
-     */
-    public void sendAckDS(String destinationId, long ackedSeqNum) {
-        try {
-            ProcessId dest = systemConfig.getPeers().get(destinationId);
-            if (dest == null) return;
-            
-            long seqNum = getNextSequenceNumber(destinationId);
-            DHMessage ack = new DHMessage(
-                systemConfig.getLocalProcess().getId(), seqNum, ackedSeqNum
-            );
-            
-            byte[] data = ack.serialize();
-
-            byte[] digitalSignature = CryptoUtils.sign(data, systemConfig.getPrivateKey());
-                    
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            try (DataOutputStream dos = new DataOutputStream(baos)) {
-                dos.writeInt(data.length);
-                dos.write(data);
-                dos.writeInt(digitalSignature.length);
-                dos.write(digitalSignature);
-            }
-
-            sendPacket(baos.toByteArray(), dest);
-            
-        } catch (Exception e) {
-            LOGGER.log(Level.FINE, "Failed to send ACK for DH message", e);
-        }
-    }
-
 
     /**
      * Send acknowledgment for messages that use HMAC (default)
      */
-    private void sendAck(String destinationId, long ackedSeqNum) {
-        try {
-            ProcessId dest = systemConfig.getPeers().get(destinationId);
+    public void sendAck(String destinationId, long ackedSeqNum) {
+        try {            
+            ProcessId dest = systemConfig.getProcessId(destinationId);
             if (dest == null) return;
             
             long seqNum = getNextSequenceNumber(destinationId);
-            AcknowledgmentMessage ack = new AcknowledgmentMessage(
-                systemConfig.getLocalProcess().getId(), seqNum, ackedSeqNum
-            );
-            
-            byte[] data = ack.serialize();
+
+            byte[] data = null;
+            byte[] integrityCheck = null;
                     
             // check if symmectric key was already created (DH done)
             SecretKey sharedKey = systemConfig.getSymmetricKeys().get(destinationId);
-            if (sharedKey == null) {
-                LOGGER.fine("Cannot send ACK to " + destinationId + ": no symmetric key");
-                return;
+
+            if (sharedKey == null) { // DH hasn't been done yet
+                DHMessage dhMessage = new DHMessage(
+                    systemConfig.getLocalProcess().getId(), seqNum, ackedSeqNum
+                );
+                data = dhMessage.serialize();
+                integrityCheck = CryptoUtils.sign(data, systemConfig.getPrivateKey());
+            }
+            else { // DH has been done
+                AcknowledgmentMessage ackMessage = new AcknowledgmentMessage(
+                    systemConfig.getLocalProcess().getId(), seqNum, ackedSeqNum
+                );
+                data = ackMessage.serialize();
+                integrityCheck = CryptoUtils.generateHmac(data, sharedKey);
             }
 
-            byte[] hmac = CryptoUtils.generateHmac(data, sharedKey);
-            
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
             try (DataOutputStream dos = new DataOutputStream(baos)) {
                 dos.writeInt(data.length);
                 dos.write(data);
-                dos.writeInt(hmac.length);
-                dos.write(hmac);
+                dos.writeInt(integrityCheck.length);
+                dos.write(integrityCheck);
             }
             
             sendPacket(baos.toByteArray(), dest);
             
         } catch (Exception e) {
-            LOGGER.log(Level.FINE, "Failed to send ACK", e);
+            LOGGER.warning("Failed to send ACK" + e);
         }
     }
     
@@ -426,8 +403,7 @@ public class AuthenticatedPerfectLink {
             lastHeartbeat.put(message.getSenderId(), System.currentTimeMillis());
             
             if (message instanceof DHMessage || message instanceof PayloadMessage) { // handle DH and payload messages (digital signature check)
-                if (message instanceof PayloadMessage)
-                    System.out.print("message");
+         
                 PublicKey publicKey = systemConfig.getPublicKeys().get(message.getSenderId());
                 if (publicKey == null) {
                     LOGGER.warning("Public key non existent with " + message.getSenderId());
@@ -454,9 +430,10 @@ public class AuthenticatedPerfectLink {
             // Check for duplicate
             MessageKey key = new MessageKey(message.getSenderId(), message.getSequenceNumber());
             if (deliveredMessages.containsKey(key)) {
-                LOGGER.fine("🔄 Duplicate message detected: " + key);
+                LOGGER.warning("🔄 Duplicate message detected: " + key);
 
-                if (!(message instanceof DHMessage))
+                if (!(message instanceof AcknowledgmentMessage) &&
+                !(message instanceof DHMessage && ((DHMessage)message).getDHType() == DHMessageType.ACK_DH))
                     sendAck(message.getSenderId(), message.getSequenceNumber());
                 return;
             }
@@ -465,14 +442,12 @@ public class AuthenticatedPerfectLink {
             deliveredMessages.put(key, System.currentTimeMillis());
             
             // Send ACK
-            if (!(message instanceof DHMessage || message instanceof AcknowledgmentMessage))
+            if (!(message instanceof AcknowledgmentMessage) &&
+                !(message instanceof DHMessage && ((DHMessage)message).getDHType() == DHMessageType.ACK_DH))
                 sendAck(message.getSenderId(), message.getSequenceNumber());
 
             // Queue for processing
             receiveQueue.offer(new ReceivedMessage(message, systemConfig.getPeers().get(message.getSenderId())));
-
-            LOGGER.fine("📥 Received " + message.getType() + " from " + 
-                       message.getSenderId() + " [seq=" + message.getSequenceNumber() + "]");
             
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Error processing packet", e);
@@ -521,12 +496,22 @@ public class AuthenticatedPerfectLink {
             ackedSeq = ((DHMessage)ackMessage).getAckedSequenceNumber();
         }
 
-        PendingMessage pending = pendingMessages.get(ackedSeq);
-        
-        if (pending != null && !pending.acked) {
+        String senderId = ackMessage.getSenderId();
+
+        Map<String, PendingMessage> innerMap = pendingMessages.get(ackedSeq);
+        if (innerMap == null) {
+            return;  // Already cleaned up or duplicate ACK — safe to ignore
+        }
+
+        PendingMessage pending = innerMap.get(senderId);
+        if (pending == null) {
+            return;  // Already acked and removed — safe to ignore
+        }
+
+        if (pending != null) {
             pending.acked = true;
-            pendingMessages.remove(ackedSeq);
-            LOGGER.fine("✅ Received DH ACK for seq=" + ackedSeq + " from " + ackMessage.getSenderId());
+            pendingMessages.get(ackedSeq).remove(ackMessage.getSenderId());
+            LOGGER.warning("✅ Received ACK for seq=" + ackedSeq + " from " + ackMessage.getSenderId());
         }
     }
     
@@ -547,36 +532,47 @@ public class AuthenticatedPerfectLink {
      * Check for messages needing retransmission
      */
     public void checkRetransmissions() {
+        Iterator<Map.Entry<Long, Map<String, PendingMessage>>> outerIter =
+                pendingMessages.entrySet().iterator();
 
-        List<Long> toRemove = new ArrayList<>();
-        
-        for (Map.Entry<Long, PendingMessage> entry : pendingMessages.entrySet()) {
-            PendingMessage pending = entry.getValue();
-            
-            if (pending.acked) {
-                toRemove.add(entry.getKey());
+        while (outerIter.hasNext()) {
+            Map.Entry<Long, Map<String, PendingMessage>> outerEntry = outerIter.next();
+            Long seq = outerEntry.getKey();
+            Map<String, PendingMessage> innerMap = outerEntry.getValue();
+
+            if (innerMap == null || innerMap.isEmpty()) {
+                outerIter.remove();
                 continue;
             }
-            
-            if (pending.shouldRetransmit()) {
-                try {
-                    System.out.println(" [AQUIIII] Retransmitting message with seq=" + entry.getKey() + " to " + pending.destination.getId());
-                    sendPacket(pending.signedData, pending.destination);
-                    pending.markSent();
-                    
-                    LOGGER.fine("🔄 Retransmitting seq=" + entry.getKey() + 
-                               " (attempt " + pending.retryCount + ")");
-                    
-                } catch (IOException e) {
-                    LOGGER.log(Level.WARNING, "Retransmission failed", e);
+
+            Iterator<Map.Entry<String, PendingMessage>> innerIter = innerMap.entrySet().iterator();
+            while (innerIter.hasNext()) {
+                Map.Entry<String, PendingMessage> innerEntry = innerIter.next();
+                String processId = innerEntry.getKey();
+                PendingMessage pending = innerEntry.getValue();
+
+                if (pending.acked) {
+                    innerIter.remove();
+                    continue;
+                }
+
+                if (pending.shouldRetransmit()) {
+                    try {
+                        sendPacket(pending.signedData, pending.destination);
+                        pending.markSent();
+                        LOGGER.warning("🔄 Retransmitting seq=" + seq +
+                                " to process " + processId +
+                                " (attempt " + pending.retryCount + ")");
+                    } catch (IOException e) {
+                        LOGGER.log(Level.WARNING, "Retransmission failed for seq=" + seq +
+                                " process=" + processId, e);
+                    }
                 }
             }
-            
-        }
-        
-        // Clean up
-        for (Long seq : toRemove) {
-            pendingMessages.remove(seq);
+
+            if (innerMap.isEmpty()) {
+                outerIter.remove();
+            }
         }
     }
     
