@@ -91,7 +91,7 @@ public class AuthenticatedPerfectLink {
             if (this == o) return true;
             if (o == null || getClass() != o.getClass()) return false;
             MessageKey that = (MessageKey) o;
-            return senderId == that.senderId && seqNum == that.seqNum;
+            return seqNum == that.seqNum && senderId.equals(that.senderId);
         }
         
         @Override
@@ -134,6 +134,7 @@ public class AuthenticatedPerfectLink {
         }
         
         boolean shouldRetransmit() {
+            if (acked) return false;
             long backoffTime = this.baseDelay * (long) Math.pow(10, retryCount);  // TODO: change to pow(2, retryCount) after testing
             return backoffTime <= System.currentTimeMillis() - lastSendTime;
         }
@@ -559,6 +560,7 @@ public class AuthenticatedPerfectLink {
             
             if (pending.shouldRetransmit()) {
                 try {
+                    System.out.println(" [AQUIIII] Retransmitting message with seq=" + entry.getKey() + " to " + pending.destination.getId());
                     sendPacket(pending.signedData, pending.destination);
                     pending.markSent();
                     

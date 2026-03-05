@@ -93,7 +93,6 @@ public class BlockchainService {
                 systemConfig.getGroupKey().getExponent()
             );
         } catch (Exception e) {
-            // TODO WARNING: Threshold QC verification failed: Threshold Signature Exception: Null signature
             LOGGER.warning("Threshold QC verification failed: " + e.getMessage());
             return false;
         }
@@ -184,8 +183,8 @@ public class BlockchainService {
     public void executeBlock(Block block) {
         // append to blockchain
         addBlock(block);
-        
         LOGGER.info("Executing block at view " + block.getViewNumber()); 
+        LOGGER.info("command=" + new String(block.getCommand(), java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private byte[] createVoteDigest(QuorumCertificate qc) {

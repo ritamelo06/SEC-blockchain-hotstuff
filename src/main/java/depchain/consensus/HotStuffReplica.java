@@ -172,6 +172,7 @@ public class HotStuffReplica {
         // Leader also votes directly
         VoteMessage voteMessage = new VoteMessage(systemConfig.getLocalId(), currentView, 
             MessageType.CONSENSUS_VOTE_PREPARE, prepareMessage.getProposal());
+        voteMessage.setSigShare(systemConfig.getMyKeyShare().sign(voteMessage.createVoteDigest()));
         getQueue(currentView, MessageType.CONSENSUS_VOTE_PREPARE).offer(voteMessage);
         
         // PRE-COMMIT phase
@@ -184,6 +185,7 @@ public class HotStuffReplica {
         // Leader also votes directly
         voteMessage = new VoteMessage(systemConfig.getLocalId(), currentView, 
             MessageType.CONSENSUS_VOTE_PRE_COMMIT, preCommitMessage.getBlock());
+        voteMessage.setSigShare(systemConfig.getMyKeyShare().sign(voteMessage.createVoteDigest()));
         getQueue(currentView, MessageType.CONSENSUS_VOTE_PRE_COMMIT).offer(voteMessage);  
         
         // COMMIT phase
@@ -197,6 +199,7 @@ public class HotStuffReplica {
         // Leader also votes directly
         voteMessage = new VoteMessage(systemConfig.getLocalId(), currentView, 
             MessageType.CONSENSUS_VOTE_COMMIT, commitMessage.getBlock());
+        voteMessage.setSigShare(systemConfig.getMyKeyShare().sign(voteMessage.createVoteDigest()));
         getQueue(currentView, MessageType.CONSENSUS_VOTE_COMMIT).offer(voteMessage);
 
         // DECIDE phase
@@ -262,11 +265,12 @@ public class HotStuffReplica {
         // Remember the command being proposed so we can remove it later, if its decided
         final byte[] decidedCommand = prepareMessage.getProposal().getCommand();
 
-        // Reject proposals for commands we never received — possible Byzantine leader
-        if (!pendingCommandContains(decidedCommand)) {
-            LOGGER.warning("Leader proposed a command not in our pending queue — possible Byzantine leader, ignoring");
-            return;
-        }
+        // // Reject proposals for commands we never received — possible Byzantine leader
+        // // Timeout is given for possible network delays between client-replica communication
+        // if (!pendingCommandContains(decidedCommand, 2000)) {
+        //     LOGGER.warning("Leader proposed a command not in our pending queue — possible Byzantine leader, ignoring");
+        //     return;
+        // }
 
         if (!blockchain.safeNode(prepareMessage)) {
             LOGGER.warning("Unsafe proposal received, ignoring");
@@ -283,7 +287,6 @@ public class HotStuffReplica {
             return;
         }
 
-        // TODO replica a falhar aqui
         if (!blockchain.verifyQC(preCommitMessage.getPrepareQC())) {
             LOGGER.warning("Invalid PRECOMMIT QC");
             return;
@@ -487,11 +490,26 @@ public class HotStuffReplica {
     
     // ==================== UTILITY METHODS ====================
     
-    private boolean pendingCommandContains(byte[] command) {
-        for (byte[] pending : pendingCommands)
-            if (Arrays.equals(pending, command))
-                return true;
-        return false;
+    // TODO: This method probably could be more effient
+    private boolean pendingCommandContains(byte[] command, long timeoutMillis) {
+        long start = System.currentTimeMillis();
+
+        while (System.currentTimeMillis() - start < timeoutMillis) {
+            for (byte[] pending : pendingCommands) {
+                if (Arrays.equals(pending, command)) {
+                    return true;
+                }
+            }
+
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+
+        return false; // timeout reached
     }
 
     private boolean isLeader(ProcessId sender) {
