@@ -116,7 +116,7 @@ public class AuthenticatedPerfectLink {
         int retryCount;
         long lastSendTime;
         boolean acked;
-        long delay = 1;
+        long baseDelay = 1000; // Initial backoff delay in ms
         
         PendingMessage(Message message, ProcessId destination, byte[] signedData) {
             this.message = message;
@@ -134,8 +134,8 @@ public class AuthenticatedPerfectLink {
         }
         
         boolean shouldRetransmit() {
-            this.delay = (long) Math.pow(2, retryCount);  // exponential backoff
-            return delay >= System.currentTimeMillis() - lastSendTime;
+            long backoffTime = this.baseDelay * (long) Math.pow(10, retryCount);  // TODO: change to pow(2, retryCount) after testing
+            return backoffTime <= System.currentTimeMillis() - lastSendTime;
         }
         
         boolean isExpired(long maxAgeMs) {
