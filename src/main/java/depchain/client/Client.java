@@ -11,14 +11,21 @@ import depchain.network.ProcessId;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-// TODO: Client should wait for f+1 identical responses  in append command!!!
-// TODO: Append and read (extra) commands need to be added.
+// TODO ??? Append and read (extra) commands need to be added.
+
 public class Client {
     
     private static final Logger LOGGER = Logger.getLogger(Client.class.getName());
@@ -27,14 +34,15 @@ public class Client {
     private SystemConfig systemConfig;
     private final MessageHandler messageHandler;
 
-    private final Map<MessageType, BlockingQueue<Message>> messageStore = new EnumMap<>(MessageType.class);
+    private final List<PayloadMessage> replyStore = new ArrayList<>();
+    private final List<byte[]> confirmedPayloads = new ArrayList<>();
 
     public Client(String id) {
 
         this.messageHandler = new MessageHandler() {
             @Override
             public void onMessage(Message message, ProcessId sender) {
-                handleMessage(message, sender);
+                handleMessage((PayloadMessage)message, sender);
             }
         };
 
@@ -54,7 +62,7 @@ public class Client {
 
     private void start() {
 
-        runDiffieHellman();
+        link.diffieHellmanClient();
 
         BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
 
@@ -78,20 +86,31 @@ public class Client {
         }
     }
 
-    private void runDiffieHellman() {
-        link.diffieHellmanClient();
-    }
-
-    private void handleMessage(Message message, ProcessId sender) {
+    private void handleMessage(PayloadMessage message, ProcessId sender) {
         // client already receives ACKS (handled by APL) and DHMessages (handled by DHManager)
         switch (message.getType()) {
             case CLIENT_REPLY:
-                handleClientReply((PayloadMessage)message, sender);
+                synchronized (replyStore) {
+                    byte[] incomingPayload = message.getPayload();
+
+                    boolean alreadyConfirmed = confirmedPayloads.stream()
+                        .anyMatch(p -> Arrays.equals(p, incomingPayload));
+                    if (alreadyConfirmed) break;
+
+                    // Count how many replies with this exact payload we already have
+                    long existingCount = replyStore.stream()
+                            .filter(msg -> Arrays.equals(msg.getPayload(), incomingPayload))
+                            .count();
+
+                    // Only store if we haven't yet reached f + 1 replies for this payload
+                    if (existingCount < systemConfig.getFaultyPeers()) {
+                        replyStore.add(message);
+                    } else { // this one is the f + 1 nth reply message
+                        confirmedPayloads.add(incomingPayload);
+                        System.out.println("Command confirmed by f + 1 peers: " + new String(incomingPayload));
+                    }
+                }
                 break;
         }
-    }
-
-    private void handleClientReply(PayloadMessage message, ProcessId sender) {
-        System.out.println("Received confirmation of command execution from " + sender.getId());
     }
 }

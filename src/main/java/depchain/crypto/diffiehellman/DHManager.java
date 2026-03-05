@@ -21,12 +21,10 @@ public class DHManager {
     private final AuthenticatedPerfectLink link;
     private final Map<String, DHState> dhStates = new ConcurrentHashMap<>();
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
-    private final int dhTimeoutMs;
 
     public DHManager(SystemConfig systemConfig, AuthenticatedPerfectLink link) {
         this.systemConfig = systemConfig;
         this.link = link;
-        this.dhTimeoutMs = systemConfig.getDhTimeoutMs(); 
 
         for (String peerId : systemConfig.getProcessIds().keySet()) {
             if (peerId != systemConfig.getLocalId()) {

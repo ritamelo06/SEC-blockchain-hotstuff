@@ -29,7 +29,6 @@ public class SystemConfig {
     private final int retransmitTimeoutMs;
     private final int heartbeatIntervalMs;
     private final int failureDetectionTimeoutMs;
-    private final int dhTimeoutMs;
 
     private final int faultyPeers;
     private final int quorumSize;
@@ -84,7 +83,6 @@ public class SystemConfig {
         this.retransmitTimeoutMs = Integer.parseInt(props.getProperty("retransmitTimeoutMs"));
         this.heartbeatIntervalMs = Integer.parseInt(props.getProperty("heartbeatIntervalMs"));
         this.failureDetectionTimeoutMs = Integer.parseInt(props.getProperty("failureDetectionTimeoutMs"));
-        this.dhTimeoutMs = Integer.parseInt(props.getProperty("dhTimeoutMs"));
 
         this.quorumSize = 2 * this.faultyPeers + 1;
         this.symmetricKeys = new ConcurrentHashMap<>();
@@ -104,6 +102,7 @@ public class SystemConfig {
     // Getters
     public String getLocalId() { return localProcess.getId(); }
     public ProcessId getLocalProcess() { return localProcess; }
+    public int getFaultyPeers() { return faultyPeers; }
     public Map<String, ProcessId> getPeers() { return peers; }
     public Map<String, ProcessId> getClients() { return clients; }
     public PrivateKey getPrivateKey() { return privateKey; }
@@ -132,7 +131,6 @@ public class SystemConfig {
     public int getRetransmitTimeoutMs() { return retransmitTimeoutMs; }
     public int getHeartbeatIntervalMs() { return heartbeatIntervalMs; }
     public int getFailureDetectionTimeoutMs() { return failureDetectionTimeoutMs; }
-    public int getDhTimeoutMs() { return dhTimeoutMs; }
 
     // Setters
     public void setSymmetricKeys(Map<String, SecretKey> symmetricKeys) {
