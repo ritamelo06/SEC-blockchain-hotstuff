@@ -265,12 +265,12 @@ public class HotStuffReplica {
         // Remember the command being proposed so we can remove it later, if its decided
         final byte[] decidedCommand = prepareMessage.getProposal().getCommand();
 
-        // // Reject proposals for commands we never received — possible Byzantine leader
-        // // Timeout is given for possible network delays between client-replica communication
-        // if (!pendingCommandContains(decidedCommand, 2000)) {
-        //     LOGGER.warning("Leader proposed a command not in our pending queue — possible Byzantine leader, ignoring");
-        //     return;
-        // }
+        // Reject proposals for commands we never received — possible Byzantine leader
+        // Timeout is given for possible network delays between client-replica communication
+        if (!pendingCommandContains(decidedCommand, 2000)) {
+            LOGGER.warning("Leader proposed a command not in our pending queue — possible Byzantine leader, ignoring");
+            return;
+        }
 
         if (!blockchain.safeNode(prepareMessage)) {
             LOGGER.warning("Unsafe proposal received, ignoring");
@@ -487,10 +487,7 @@ public class HotStuffReplica {
 
         return new QuorumCertificate(type, viewNumber, block, sigShares, false);
     }
-    
-    // ==================== UTILITY METHODS ====================
-    
-    // TODO: This method probably could be more effient
+        
     private boolean pendingCommandContains(byte[] command, long timeoutMillis) {
         long start = System.currentTimeMillis();
 

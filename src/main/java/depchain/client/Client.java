@@ -3,7 +3,6 @@ package depchain.client;
 import depchain.config.SystemConfig;
 import depchain.network.AuthenticatedPerfectLink;
 import depchain.network.Message;
-import depchain.network.Message.MessageType;
 import depchain.network.MessageHandler;
 import depchain.network.PayloadMessage;
 import depchain.network.ProcessId;
@@ -13,18 +12,9 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-
-// TODO ??? Append and read (extra) commands need to be added.
 
 public class Client {
     

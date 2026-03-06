@@ -13,11 +13,8 @@ import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.security.PublicKey;
 import java.security.SignatureException;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -37,7 +34,6 @@ import depchain.crypto.CryptoUtils;
 import depchain.crypto.diffiehellman.DHManager;
 import depchain.crypto.diffiehellman.DHMessage;
 import depchain.crypto.diffiehellman.DHMessage.DHMessageType;
-import depchain.network.Message.MessageType;
 
 /**
  * Authenticated Perfect Links implementation.
@@ -140,7 +136,7 @@ public class AuthenticatedPerfectLink {
         
         boolean shouldRetransmit() {
             if (acked) return false;
-            long backoffTime = this.baseDelay * (long) Math.pow(10, retryCount);  // TODO: change to pow(2, retryCount) after testing
+            long backoffTime = this.baseDelay * (long) Math.pow(2, retryCount);
             return backoffTime <= System.currentTimeMillis() - lastSendTime;
         }
         
