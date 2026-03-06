@@ -14,5 +14,5 @@ public abstract class ConsensusMessage extends Message {
     }
 
     public long getViewNumber() { return this.viewNumber; }
-
+    public void setSenderId(String senderId) { super.setSenderId(senderId); }
 }

@@ -15,7 +15,7 @@ public class QuorumCertificate implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private final MessageType type;
-    private final long viewNumber;
+    private long viewNumber;
     private final Block block;
     private final SigShare[] sigShares;
     private final boolean isGenesisQC;
@@ -35,7 +35,9 @@ public class QuorumCertificate implements Serializable {
     public byte[]      getBlockHash()  { return block.getHash(); }
     public SigShare[]  getSigShares()  { return sigShares; }
     public int         getSignatureCount() { return sigShares.length; }
-    public boolean getIsGenesisQC() { return this.isGenesisQC; }
+    public boolean     getIsGenesisQC() { return this.isGenesisQC; }
+    
+    public void        setViewNumber(long viewNumber) { this.viewNumber = viewNumber; }
 
     @Override
     public String toString() {

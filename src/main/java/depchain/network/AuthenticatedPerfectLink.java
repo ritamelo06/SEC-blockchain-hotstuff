@@ -251,10 +251,6 @@ public class AuthenticatedPerfectLink {
     private void sendInternal(Message message, ProcessId destination) 
             throws IOException, NoSuchAlgorithmException, InvalidKeyException, SignatureException {
         
-        // Ensure message has correct sender and sequence number
-        if (!message.getSenderId().equals(systemConfig.getLocalProcess().getId())) {
-            throw new IllegalArgumentException("Message sender ID must match local process");
-        }
 
         // Atomically assign sequence number and serialize: broadcast() shares the same Message
         // object across concurrent sendInternal calls, so setSequenceNumber + serialize must

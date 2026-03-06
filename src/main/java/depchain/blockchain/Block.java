@@ -22,7 +22,7 @@ public class Block implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private final byte[] parentHash;
-    private final byte[] command;
+    private byte[] command;
     private final String clientId;
     private final long viewNumber;
     private byte[] hash;
@@ -57,5 +57,7 @@ public class Block implements Serializable {
         }
         return hash;
     }
+
+    public void setCommand(byte[] command) { this.command = command; }
 }
 

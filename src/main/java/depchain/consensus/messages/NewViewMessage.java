@@ -16,6 +16,7 @@ public class NewViewMessage extends ConsensusMessage {
     }
 
     public QuorumCertificate getQuorumCertificate() { return this.prepareQC; }
+    public void setSenderId(String senderId) { super.setSenderId(senderId); }
     
     @Override
     public String toString() {

@@ -14,7 +14,7 @@ public abstract class Message implements Serializable {
 
     private static final long serialVersionUID = 1L;
     
-    private final String senderId;
+    private String senderId;
     private long sequenceNumber;
     private final long timestamp;
     private final MessageType type;
@@ -53,6 +53,7 @@ public abstract class Message implements Serializable {
     public void setSequenceNumber(long sequenceNumber) { this.sequenceNumber = sequenceNumber; }
     public long getTimestamp() { return timestamp; }
     public MessageType getType() { return type; }
+    public void setSenderId(String senderId) { this.senderId = senderId; }
     
     /**
      * Serialize message to byte array for network transmission
