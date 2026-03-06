@@ -66,10 +66,10 @@ public class BlockchainService {
     public boolean verifyQC(QuorumCertificate qc) {
         if (qc == null) return false;
 
-        // TODO: NOT SECURE AGAINST fake high view QC attack!!!!
-        // leader checks if is the first QC on the blockchain 
+        // A genesis QC is the null-QC used when a replica has no prior highQC.
+        // It is only legitimate at view 0
         if (qc.getIsGenesisQC())
-            return true;
+            return qc.getViewNumber() == 0;
 
         SigShare[] sigShares = qc.getSigShares();
         int k = systemConfig.getGroupKey().getK();
