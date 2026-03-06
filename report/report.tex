@@ -18,7 +18,7 @@
 %
 \begin{document}
 
-\title{Basic Hot Stuff implementation of Blockchain System}
+\title{DepChain Stage 1: Basic HotStuff implementation of Blockchain System}
 
 \author{Mariana Santana\inst{1} \and Rita Melo\inst{1} \and Pedro Leal\inst{1}}
 \institute{Instituto Superior Técnico, Lisbon, Portugal}
@@ -33,11 +33,41 @@ using the Basic HotStuff consensus algorithm.
 
 \section{Project Design}
 
-Our project follows the implementation of Basic HotStuff as suggested in \cite{ref_url1}.
-Summarily, the system is composed of \(3 f + 1 \) replicas out of which \(f\) of them are byzantine.
-As per the proposed algorithm the voting for consensus features a quorum of \(2 f + 1\) replicas.
+This project follows the guidelines imposed by DepChain Stage 1 Prompt \cite{ref_url1}.
+Schematically, the system is composed of the 3 main layers listed and explained below.
 
-\subsection{Threats and Protections}
+\subsection{Authenticated Perfect Links}
+In the transport layer we used UDP for data exchange. Because UDP does not offer many garantees,
+to achieve a correct and reliable system, we implemented an APL abstraction, which garantees the
+delivery of messages from one correct process to another.
+This abstraction uses sequence numbers and sends acknowledgment messages to ensure all replicas are
+progressing accordingly in time. Given this, if an acknowledgment message is not received, 
+retransmissions are attempted in intervals calculated with exponential backoff. 
+To ensure authentication, all shared messages
+use digital signatures or HMAC, depending on if there are symmetric keys available
+and/or non-repudiation is needed.
+
+\subsubsection{Diffie Hellman Algorithm}
+As mentioned before, messages use either digital signatures or HMAC, which creates the need for public/private
+key pairs and symmetric keys, respectively. The public/private keys are assumed to have been pre-distributed
+before the beggining of the system's execution. However, the symmetric keys are generated when the replicas
+and clients are initiated. Given this, before starting the HotStuff execution, processes communicate with each
+other to generate them using the Diffie Hellman algorithm.
+
+\subsection{Basic HotStuff Consensus}
+The intermediate layer of the system is where the consensus takes place.
+According to the Basic HotStuff algorithm \cite{ref_url2}, the system runs with \(3 f + 1 \) replicas out of which, at most
+\(f\) of them can be byzantine.
+Applying this, our system can work as expected with only \(2 f + 1\) correct replicas, which means that all critical
+steps of execution, including voting steps, only need a quorum \(2 f + 1\) replies from peers to proceed.
+
+\subsection{Blockchain}
+The application layer is where the Blockchain implementation lies. For DepChain Stage 1, this implementation is
+very simplistic and consists only of a collention of hash/block pairs. These blocks contain the hash of their parent
+in the Blockchain, the command sent by the client to append and general information about their creation in the system.
+In DepChain Stage 2, we plan on adding to this implementation to accomodate more requisitions, if necessary.
+
+\section{Threats and Protections}
 
 \begin{itemize}
     \item Byzantine Leader
@@ -47,7 +77,9 @@ As per the proposed algorithm the voting for consensus features a quorum of \(2 
 
 \section{Demo and Testing}
 
-We implemented a demo and testing interface to display our protections of the threats mentioned above.
+We implemented a demo and testing interface to display the protections implemented against the threats mentioned above.
+This interface is explained in more detail (what it can test and how it can be used) in the markdown file included in
+our submission.
 
 \subsubsection{Sample Heading (Third Level)} Only two levels of
 headings should be numbered. Lower level headings remain unnumbered;
@@ -122,8 +154,10 @@ Author, A.-B.: Contribution title. In: 9th International Proceedings
 on Proceedings, pp. 1--2. Publisher, Location (2010)
 
 \bibitem{ref_url1}
-HotStuff : BFT Consensus in the Lens of Blockchain, \url{https://arxiv.org/pdf/1803.05069}, last accessed 2025/03/10
+DepChain Stage 1, \url{https://fenix.tecnico.ulisboa.pt/disciplinas/SDTF23610/2025-2026/2-semestre/project}, last accessed 2025/03/10
 \bibitem{ref_url2}
+HotStuff : BFT Consensus in the Lens of Blockchain, \url{https://arxiv.org/pdf/1803.05069}, last accessed 2025/03/10
+\bibitem{ref_url3}
 Basic Hot Stuff implementation of Blockchain System, \url{https://github.com/mariana-marcal-santana/HDependableSys}, last accessed 2025/03/10
 
 \end{thebibliography}
