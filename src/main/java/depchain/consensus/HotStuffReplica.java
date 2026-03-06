@@ -106,7 +106,7 @@ public class HotStuffReplica {
     private void handleMessage(Message msg, ProcessId sender) {
         switch (msg.getType()) {
             case CONSENSUS_NEW_VIEW:
-                handleNewView((NewViewMessage) msg);
+                handleNewView((NewViewMessage) msg, sender);
                 break;
             case CONSENSUS_PREPARE:
                 handlePrepare((PrepareMessage) msg, sender);
@@ -126,7 +126,7 @@ public class HotStuffReplica {
                 handleVote((VoteMessage) msg, sender);
                 break;
             case CLIENT_REQUEST:
-                pendingCommands.offer((PayloadMessage) msg);
+                handleClientRequest((PayloadMessage) msg, sender);
                 break;
             default:
                 break;
@@ -414,7 +414,11 @@ public class HotStuffReplica {
         LOGGER.info("Sent " + type + " vote for view " + currentView);
     }
     
-    private void handleNewView(NewViewMessage msg) {
+    private void handleNewView(NewViewMessage msg, ProcessId sender) {
+        if (!systemConfig.isPeer(sender.getId())) {
+            LOGGER.warning("Received NEW_VIEW from non-peer " + sender.getId()); 
+            return;
+        }
         // Verify the carried QC before queueing — a Byzantine replica could advertise a
         // fake high-view QC to occupy a quorum slot and trick the leader into extending
         // from a non-existent parent block.
@@ -455,6 +459,10 @@ public class HotStuffReplica {
     }
 
     private void handleVote(VoteMessage vote, ProcessId sender) {
+        if (!systemConfig.isPeer(sender.getId())) {
+            LOGGER.warning("Received NEW_VIEW from non-peer " + sender.getId()); 
+            return;
+        }
         // Reject votes with no threshold signature share — a Byzantine replica may omit
         // the share to poison the QC without providing a traceable partial signature.
         if (vote.getSigShare() == null) {
@@ -472,6 +480,14 @@ public class HotStuffReplica {
             getQueue(vote.getViewNumber(), vote.getType()).offer(vote);
     }
 
+    private void handleClientRequest(PayloadMessage msg, ProcessId sender) {
+        if (systemConfig.isClient(sender.getId()))
+            pendingCommands.offer((PayloadMessage) msg);
+        else { 
+            LOGGER.warning("Received CLIENT_REQUEST from non-client " + sender.getId()); 
+        }
+    }
+    
     // check if a peer has already sent a vote of a certain type in the current view
     private boolean peerSentMessage(ProcessId peer, MessageType type) {
         BlockingQueue<Message> queue = getQueue(currentView, type);

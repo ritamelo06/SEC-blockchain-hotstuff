@@ -443,7 +443,7 @@ public class AuthenticatedPerfectLink {
                 sendAck(message.getSenderId(), message.getSequenceNumber());
 
             // Queue for processing
-            receiveQueue.offer(new ReceivedMessage(message, systemConfig.getPeers().get(message.getSenderId())));
+            receiveQueue.offer(new ReceivedMessage(message, systemConfig.getProcessId(message.getSenderId())));
             
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Error processing packet", e);

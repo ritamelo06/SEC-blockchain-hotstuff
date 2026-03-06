@@ -78,6 +78,10 @@ public class Client {
 
     private void handleMessage(PayloadMessage message, ProcessId sender) {
         // client already receives ACKS (handled by APL) and DHMessages (handled by DHManager)
+        if (!systemConfig.isPeer(sender.getId())) {
+            LOGGER.warning("Received PayloadMessage from non-peer " + sender.getId());
+            return;
+        }
         switch (message.getType()) {
             case CLIENT_REPLY:
                 synchronized (replyStore) {
@@ -100,6 +104,8 @@ public class Client {
                         System.out.println("Command confirmed by f + 1 peers: " + new String(incomingPayload));
                     }
                 }
+                break;
+            default:
                 break;
         }
     }

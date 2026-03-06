@@ -101,7 +101,6 @@ public class FaultyHotStuffReplica {
             System.err.println("- fakeProposal : leader proposes a block with a command that clients never sent");
             System.err.println("- swapQC : leader sends a valid QC for a different block to swap what gets locked");
             System.err.println("- fakeReply : (not implemented yet) confuse client by sending a fake executed command reply");
-            System.err.println("If no fault, use 'none'");
             System.exit(1);
         }
         int colonIndex = faultArg.indexOf(':');
@@ -150,7 +149,7 @@ public class FaultyHotStuffReplica {
     private void handleMessage(Message msg, ProcessId sender) {
         switch (msg.getType()) {
             case CONSENSUS_NEW_VIEW:
-                handleNewView((NewViewMessage) msg);
+                handleNewView((NewViewMessage) msg, sender);
                 break;
             case CONSENSUS_PREPARE:
                 handlePrepare((PrepareMessage) msg, sender);
@@ -170,7 +169,7 @@ public class FaultyHotStuffReplica {
                 handleVote((VoteMessage) msg, sender);
                 break;
             case CLIENT_REQUEST:
-                pendingCommands.offer((PayloadMessage) msg);
+                handleClientRequest((PayloadMessage) msg, sender);
                 break;
             default:
                 break;
@@ -340,7 +339,7 @@ public class FaultyHotStuffReplica {
             return;
         }
 
-        // FAULT: crash and do not send newView message
+        // FAULT: crash replica
         checkCrashFault();
 
         // send prepare vote to leader
@@ -478,7 +477,11 @@ public class FaultyHotStuffReplica {
         LOGGER.info("Sent " + type + " vote for view " + currentView);
     }
     
-    private void handleNewView(NewViewMessage msg) {
+    private void handleNewView(NewViewMessage msg, ProcessId sender) {
+        if (!systemConfig.isPeer(sender.getId())) {
+            LOGGER.warning("Received NEW_VIEW from non-peer " + sender.getId()); 
+            return;
+        }
         // Verify the carried QC before queueing — a Byzantine replica could advertise a
         // fake high-view QC to occupy a quorum slot and trick the leader into extending
         // from a non-existent parent block.
@@ -519,6 +522,10 @@ public class FaultyHotStuffReplica {
     }
 
     private void handleVote(VoteMessage vote, ProcessId sender) {
+        if (!systemConfig.isPeer(sender.getId())) {
+            LOGGER.warning("Received NEW_VIEW from non-peer " + sender.getId()); 
+            return;
+        }
         // Reject votes with no threshold signature share — a Byzantine replica may omit
         // the share to poison the QC without providing a traceable partial signature.
         if (vote.getSigShare() == null) {
@@ -535,6 +542,15 @@ public class FaultyHotStuffReplica {
         if (vote.getViewNumber() >= currentView && !peerSentMessage(sender, vote.getType()))
             getQueue(vote.getViewNumber(), vote.getType()).offer(vote);
     }
+
+    private void handleClientRequest(PayloadMessage msg, ProcessId sender) {
+        if (systemConfig.isClient(sender.getId()))
+            pendingCommands.offer((PayloadMessage) msg);
+        else { 
+            LOGGER.warning("Received CLIENT_REQUEST from non-client " + sender.getId()); 
+        }
+    }
+    
 
     // check if a peer has already sent a vote of a certain type in the current view
     private boolean peerSentMessage(ProcessId peer, MessageType type) {
