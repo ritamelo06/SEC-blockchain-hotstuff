@@ -222,7 +222,7 @@ public class AuthenticatedPerfectLink {
             return;
         }
         
-        if (destination.getId() == systemConfig.getLocalProcess().getId()) {
+        if (destination.getId().equals(systemConfig.getLocalProcess().getId())) {
             LOGGER.warning("Attempted to send message to self");
             return;
         }
@@ -243,7 +243,7 @@ public class AuthenticatedPerfectLink {
         if (!running) return;
         
         for (ProcessId peer : systemConfig.getPeers().values()) {
-            if (peer.getId() != systemConfig.getLocalProcess().getId()) {
+            if (!peer.getId().equals(systemConfig.getLocalProcess().getId())) {
                 send(message, peer);
             }
         }
@@ -256,17 +256,21 @@ public class AuthenticatedPerfectLink {
             throws IOException, NoSuchAlgorithmException, InvalidKeyException, SignatureException {
         
         // Ensure message has correct sender and sequence number
-        if (message.getSenderId() != systemConfig.getLocalProcess().getId()) {
+        if (!message.getSenderId().equals(systemConfig.getLocalProcess().getId())) {
             throw new IllegalArgumentException("Message sender ID must match local process");
         }
 
-        // set sequence number (calculated from destinationId)
-        message.setSequenceNumber(getNextSequenceNumber(destination.getId()));
+        // Atomically assign sequence number and serialize: broadcast() shares the same Message
+        // object across concurrent sendInternal calls, so setSequenceNumber + serialize must
+        // not be interleaved with another thread's setSequenceNumber on the same object.
+        long seqNum = getNextSequenceNumber(destination.getId());
+        byte[] data;
+        synchronized (message) {
+            message.setSequenceNumber(seqNum);
+            data = message.serialize();
+        }
 
         SecretKey sharedKey = systemConfig.getSymmetricKeys().get(destination.getId());
-        
-        // Prepare packet: [data_length][data][hmac_length][hmac]
-        byte[] data = message.serialize();
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (DataOutputStream dos = new DataOutputStream(baos)) {
             dos.writeInt(data.length);
@@ -290,7 +294,7 @@ public class AuthenticatedPerfectLink {
         
         // Create pending message for retransmission tracking
         PendingMessage pending = new PendingMessage(message, destination, packetData);
-        pendingMessages.computeIfAbsent(message.getSequenceNumber(), k -> new ConcurrentHashMap<>())
+        pendingMessages.computeIfAbsent(seqNum, k -> new ConcurrentHashMap<>())
                .put(destination.getId(), pending);
         
         // Send first time
@@ -599,7 +603,7 @@ public class AuthenticatedPerfectLink {
             String peerId = entry.getKey();
             long lastSeen = entry.getValue();
             
-            if (peerId != systemConfig.getLocalId() && 
+            if (!peerId.equals(systemConfig.getLocalId()) && 
                 now - lastSeen > systemConfig.getFailureDetectionTimeoutMs()) {
                 LOGGER.warning("⚠️ Peer " + peerId + " suspected faulty (last seen " + 
                               (now - lastSeen) + "ms ago)");
