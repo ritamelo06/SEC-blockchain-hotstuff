@@ -32,7 +32,7 @@ public class BlockchainService {
         this.decidedViews = ConcurrentHashMap.newKeySet();
         
         // Create genesis block
-        this.genesisBlock = new Block(null, "".getBytes(), 0);
+        this.genesisBlock = new Block(null, "".getBytes(), null, 0);
         blockStore.put(bytesToHex(genesisBlock.getHash()), genesisBlock);
         
         this.lockedQC = null;

@@ -23,18 +23,21 @@ public class Block implements Serializable {
 
     private final byte[] parentHash;
     private final byte[] command;
+    private final String clientId;
     private final long viewNumber;
     private byte[] hash;
     private QuorumCertificate qc;
 
-    public Block(byte[] parentHash, byte[] command, long viewNumber) {
+    public Block(byte[] parentHash, byte[] command, String clientId, long viewNumber) {
         this.parentHash = parentHash;
         this.command    = command;
+        this.clientId   = clientId;
         this.viewNumber = viewNumber;
     }
 
     public byte[] getParentHash() { return parentHash; }
     public byte[] getCommand()    { return command; }
+    public String getClientId()   { return clientId; }
     public long   getViewNumber() { return viewNumber; }
     public QuorumCertificate   getQC() { return qc; }
 
@@ -46,6 +49,7 @@ public class Block implements Serializable {
             oos.writeLong(viewNumber);
             oos.writeObject(parentHash);
             oos.writeObject(command);
+            oos.writeObject(clientId);
             oos.flush();
             hash = MessageDigest.getInstance("SHA-256").digest(baos.toByteArray());
         } catch (NoSuchAlgorithmException | IOException e) {

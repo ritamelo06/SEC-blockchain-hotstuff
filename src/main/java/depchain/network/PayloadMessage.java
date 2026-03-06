@@ -12,6 +12,11 @@ public class PayloadMessage extends Message {
         super(senderId, MessageType.CLIENT_REQUEST);
         this.payload = payload;
     }
+
+    public PayloadMessage(String senderId, byte[] payload, MessageType type) {
+        super(senderId, type);
+        this.payload = payload;
+    }
     
     public byte[] getPayload() { return payload; }
     

@@ -46,7 +46,7 @@ public class HotStuffReplica {
 
     private byte[] currentProposalHash = null;
 
-    private final BlockingDeque<byte[]> pendingCommands = new LinkedBlockingDeque<>();
+    private final BlockingDeque<PayloadMessage> pendingCommands = new LinkedBlockingDeque<>();
 
     // view number -> (MessageType -> queue of messages for that view and type)
     private final Map<Long, Map<MessageType, BlockingQueue<Message>>> viewMessageStore = new ConcurrentHashMap<>();
@@ -126,7 +126,7 @@ public class HotStuffReplica {
                 handleVote((VoteMessage) msg, sender);
                 break;
             case CLIENT_REQUEST:
-                pendingCommands.offer(((PayloadMessage) msg).getPayload());
+                pendingCommands.offer((PayloadMessage) msg);
                 break;
             default:
                 break;
@@ -157,14 +157,16 @@ public class HotStuffReplica {
         // PREPARE phase
         List<NewViewMessage> newViewMsgs = waitForMessages(MessageType.CONSENSUS_NEW_VIEW, currentView - 1);
         QuorumCertificate highQC = getHighQC(newViewMsgs);
-        byte[] command;
+        PayloadMessage pendingMsg;
         try {
-            command = pendingCommands.take();
+            pendingMsg = pendingCommands.take();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return;
         }
-        Block curProposal = createLeaf(highQC.getBlockHash(), command);
+        byte[] command = pendingMsg.getPayload();
+        String commandSenderId = pendingMsg.getSenderId();
+        Block curProposal = createLeaf(highQC.getBlockHash(), command, commandSenderId);
         currentProposalHash = curProposal.getHash();
         PrepareMessage prepareMessage = new PrepareMessage(systemConfig.getLocalId(), currentView, curProposal, highQC);
         link.broadcast(prepareMessage);
@@ -209,8 +211,10 @@ public class HotStuffReplica {
         DecideMessage decideMessage = new DecideMessage(systemConfig.getLocalId(), currentView, commitQC);
         link.broadcast(decideMessage);
 
-        blockchain.executeBlock(commitQC.getBlock());
+        Block decidedBlock = commitQC.getBlock();
+        blockchain.executeBlock(decidedBlock);
         blockchain.markViewDecided(currentView);
+        sendClientReply(decidedBlock, decidedBlock.getClientId());
     }
 
     private <T extends Message> List<T> waitForMessages(MessageType type, long viewNumber) {
@@ -240,8 +244,8 @@ public class HotStuffReplica {
         return best.getQuorumCertificate();
     }
 
-    private Block createLeaf(byte[] parentHash, byte[] command) {
-        return new Block(parentHash, command, currentView);
+    private Block createLeaf(byte[] parentHash, byte[] command, String clientId) {
+        return new Block(parentHash, command, clientId, currentView);
     }
 
     private void startReplica() {
@@ -264,10 +268,11 @@ public class HotStuffReplica {
 
         // Remember the command being proposed so we can remove it later, if its decided
         final byte[] decidedCommand = prepareMessage.getProposal().getCommand();
+        final String clientThatProposed = prepareMessage.getProposal().getClientId();
 
         // Reject proposals for commands we never received — possible Byzantine leader
         // Timeout is given for possible network delays between client-replica communication
-        if (!pendingCommandContains(decidedCommand, 2000)) {
+        if (!pendingCommandContains(decidedCommand, clientThatProposed, 2000)) {
             LOGGER.warning("Leader proposed a command not in our pending queue — possible Byzantine leader, ignoring");
             return;
         }
@@ -342,16 +347,20 @@ public class HotStuffReplica {
             return;
         }
 
-        blockchain.executeBlock(decideMessage.getCommitQC().getBlock());
+        Block decidedBlock = decideMessage.getCommitQC().getBlock();
+        blockchain.executeBlock(decidedBlock);
         blockchain.markViewDecided(currentView);
 
-        Iterator<byte[]> it = pendingCommands.iterator();
+        Iterator<PayloadMessage> it = pendingCommands.iterator();
         while (it.hasNext()) {
-            if (Arrays.equals(it.next(), decidedCommand)) {
+            PayloadMessage pm = it.next();
+            if (pm.getSenderId().equals(decidedBlock.getClientId()) &&
+                    Arrays.equals(pm.getPayload(), decidedCommand)) {
                 it.remove();
                 break;
             }
         }
+        sendClientReply(decidedBlock, decidedBlock.getClientId());
     }
     
     private Message waitForMessage(MessageType type) {
@@ -488,12 +497,13 @@ public class HotStuffReplica {
         return new QuorumCertificate(type, viewNumber, block, sigShares, false);
     }
         
-    private boolean pendingCommandContains(byte[] command, long timeoutMillis) {
+    private boolean pendingCommandContains(byte[] command, String clientId, long timeoutMillis) {
         long start = System.currentTimeMillis();
 
         while (System.currentTimeMillis() - start < timeoutMillis) {
-            for (byte[] pending : pendingCommands) {
-                if (Arrays.equals(pending, command)) {
+            for (PayloadMessage pending : pendingCommands) {
+                if (pending.getSenderId().equals(clientId) &&
+                        Arrays.equals(pending.getPayload(), command)) {
                     return true;
                 }
             }
@@ -507,6 +517,15 @@ public class HotStuffReplica {
         }
 
         return false; // timeout reached
+    }
+
+    private void sendClientReply(Block block, String clientId) {
+        if (clientId == null) return;
+        ProcessId client = systemConfig.getClients().get(clientId);
+        if (client == null) return;
+        PayloadMessage reply = new PayloadMessage(
+            systemConfig.getLocalId(), block.getCommand(), Message.MessageType.CLIENT_REPLY);
+        link.send(reply, client);
     }
 
     private boolean isLeader(ProcessId sender) {
