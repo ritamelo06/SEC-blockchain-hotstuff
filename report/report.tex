@@ -65,14 +65,37 @@ steps of execution, including voting steps, only need a quorum \(2 f + 1\) repli
 The application layer is where the Blockchain implementation lies. For DepChain Stage 1, this implementation is
 very simplistic and consists only of a collention of hash/block pairs. These blocks contain the hash of their parent
 in the Blockchain, the command sent by the client to append and general information about their creation in the system.
-In DepChain Stage 2, we plan on adding to this implementation to accomodate more requisitions, if necessary.
+In DepChain Stage 2, we plan on adding to this implementation to accommodate more requisitions, if necessary.
 
 \section{Threats and Protections}
 
+The system tolerates up to \(f\) Byzantine faults among the \(3f + 1\) replicas. Our approach addresses and implements adequate protection for the following threats:
+
+\subsection*{Byzantine Leader}
 \begin{itemize}
-    \item Byzantine Leader
-    \item Byzantine Replica
-    \item 
+\item \textbf{Fake proposal (\texttt{fakeProposal})} – A leader proposes a block containing a command never sent by any client.
+\textit{Protection}: Replicas verify that the proposed command exists in their local pending queue. If not, the proposal is ignored and a view change occurs.
+
+\item \textbf{QC swap (\texttt{swapQC})} – A leader sends a valid Quorum Certificate but for a different block, attempting to lock replicas on a conflicting value.  
+\textit{Protection}: Upon receiving a QC, replicas check that its block hash matches the hash of the block they previously voted for. Mismatches are rejected, forcing a view change.
+\end{itemize}
+
+\subsection*{Byzantine Replica}
+\begin{itemize}
+\item \textbf{Invalid NEW VIEW QC (\texttt{higherQC})} – A replica sends a NEW VIEW message containing a QC with an artificially inflated view number or an invalid threshold signature.
+\textit{Protection}: The leader verifies every incoming QC using the threshold signature scheme; QCs with invalid signatures or insufficient shares are discarded.
+
+\item \textbf{Impersonation (\texttt{impersonate})} – A replica sends messages using another replica's identity.  
+\textit{Protection}: All messages are authenticated either by digital signatures (for Diffie-Hellman and client messages) or by HMAC using symmetric keys established via authenticated Diffie-Hellman. Thus, only the legitimate owner of the corresponding keys can generate valid messages. Mismatches on the verification cause immediate rejection.
+
+\item \textbf{Fake client request (\texttt{fakeClientRequest})} – A replica (non-client) sends a CLIENT REQUEST message.
+\textit{Protection}: The replica layer checks the sender's identity. Only requests from the pre-defined client set are accepted and queued for consensus.
+
+\item \textbf{Crash (\texttt{crash})} – A replica stops responding.  
+\textit{Protection}: A timeout-based failure detector monitors all replicas. If the leader becomes unresponsive, a view change is triggered and a new leader is elected. Crashes of non-leader replicas are tolerated without view changes, as long as a quorum of \(2f+1\) correct replicas remains operational.
+
+\item \textbf{Fake Client Response (\texttt{fakeReply})} – After a decision, a replica sends a forged reply to the client.
+\textit{Protection}: Clients wait for \(f+1\) identical replies before accepting a command as committed. 
 \end{itemize}
 
 \section{Demo and Testing}
