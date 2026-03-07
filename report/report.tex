@@ -98,6 +98,61 @@ The system tolerates up to \(f\) Byzantine faults among the \(3f + 1\) replicas.
 \textit{Protection}: Clients wait for \(f+1\) identical replies before accepting a command as committed. 
 \end{itemize}
 
+\section{Dependability Guarantees}
+
+The system offers five main dependability guarantees. These guarantees are presented and explained in the following subsections.
+
+\subsection{Availability}
+
+Availability refers to the readiness of the system to deliver correct service at any given moment.
+The system tolerates up to \(f\) faulty replicas out of \(3f+1\), remaining
+operational with only \(2f+1\) correct replicas. A view timeout prevents a faulty leader from
+stalling the consensus protocol indefinitely, triggering a deterministic leader rotation when needed.
+At the network layer, the APL ensures messages between correct processes are eventually delivered
+despite the unreliable UDP channel, so transient message loss never blocks progress.
+
+\subsection{Reliability}
+
+Reliability refers to the continuity of correct service over time.
+The system sustains this by ensuring that once a block is committed it is permanent and
+irrevocable: a block is appended to the chain only after a \texttt{DECIDE} message carrying a
+verified Quorum Certificate is received, and already-decided views are tracked to prevent
+re-execution. The hash-chained structure of the blockchain further guarantees that no past
+record can be silently altered without breaking the chain. Because the consensus protocol tolerates
+up to \(f\) faulty replicas and the APL handles transient message loss through retransmission,
+the system continues delivering correct service across failures.
+
+\subsection{Safety}
+
+Safety means the system never produces catastrophic or incorrect outcomes, even in the presence
+of Byzantine replicas. 
+In this system, safety is enforced by the \textit{safeNode} rule: a replica
+only casts a vote on a proposed block if it either extends the currently locked block or is
+justified by a Quorum Certificate from a higher view. 
+Additionally, only commands originating from authenticated clients can be
+proposed: each replica independently verifies that the proposed command was received directly
+from a legitimate client before voting, so a Byzantine leader cannot cause the system to commit
+an invalid or fabricated entry.
+
+\subsection{Integrity}
+
+Integrity means the system is free from improper alterations, whether to messages in transit
+or to the blockchain state. 
+At the network layer, digital signatures are used for DH key exchange messages and for
+client requests (where non-repudiation is required), all other messages use HMAC with the
+session key. Any message with an invalid signature or MAC is dropped before reaching the
+consensus layer. 
+At the blockchain layer, each block embeds the hash of its parent, so any retroactive alteration 
+to a committed block breaks the chain and is immediately detectable. Finally, a block can only be appended 
+after a Quorum Certificate formed from \(2f+1\) valid threshold signature shares is verified, meaning no
+single party (not even the leader) can unilaterally alter the chain.
+
+\subsection{Maintainability}
+
+Maintainability refers to the ability of the system to undergo modifications and repairs.
+The system is structured in three clearly separated layers (network, consensus, and
+blockchain), where each can be modified independently without affecting the others.
+
 \section{Demo and Testing}
 
 We implemented a demo and testing interface to display the protections implemented against the threats mentioned above.
