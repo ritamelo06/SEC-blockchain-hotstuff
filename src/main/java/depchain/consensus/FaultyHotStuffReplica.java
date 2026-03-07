@@ -66,8 +66,9 @@ public class FaultyHotStuffReplica {
      * "fakeReply":                confuse client by sending a fake executed command reply
      * "fakeProposal":             LEADER proposes a block with a command that clients never sent
      * "swapQC":                   LEADER sends a valid QC for a different block to swap what gets locked
+     * "fakeClientRequest"         replica sends a fake CLIENT_REQUEST message to all peers
     */
-   private static final String[] faultTypes = {"impersonate", "higherQC", "crash", "fakeProposal", "swapQC", "fakeReply"};
+   private static final String[] faultTypes = {"impersonate", "higherQC", "crash", "fakeProposal", "swapQC", "fakeReply", "fakeClientRequest"};
    private String byzantineType;
     private String targetPeerId;   // used for impersonation fault
     
@@ -100,7 +101,8 @@ public class FaultyHotStuffReplica {
             System.err.println("- crash : crash and do not send newView message");
             System.err.println("- fakeProposal : leader proposes a block with a command that clients never sent");
             System.err.println("- swapQC : leader sends a valid QC for a different block to swap what gets locked");
-            System.err.println("- fakeReply : (not implemented yet) confuse client by sending a fake executed command reply");
+            System.err.println("- fakeReply : confuse client by sending a fake executed command reply");
+            System.err.println("- fakeClientRequest : replica sends a fake CLIENT_REQUEST message to all peers");
             System.exit(1);
         }
         int colonIndex = faultArg.indexOf(':');
@@ -128,6 +130,9 @@ public class FaultyHotStuffReplica {
     private void start() {
         // Use Diffie-Hellman to establish shared keys with peers
         link.diffieHellmanReplica();
+
+        // FAULT: send fake client requests to all peers
+        checkFakeClientRequestFault();
 
         // for curView ← 1, 2, 3, . . . do
         while (true) {
@@ -682,4 +687,17 @@ public class FaultyHotStuffReplica {
         }
         return prepareQC;
     } 
+
+    private void checkFakeClientRequestFault() {
+        if ("fakeClientRequest".equals(byzantineType)) {
+            byte[] fakePayload = "fake client req".getBytes();
+            PayloadMessage fakeRequest = new PayloadMessage(systemConfig.getLocalId(), fakePayload, Message.MessageType.CLIENT_REQUEST);
+            for (ProcessId peer : systemConfig.getPeers().values()) {
+                if (!peer.equals(systemConfig.getLocalProcess())) {
+                    link.send(fakeRequest, peer);
+                }
+            }
+            LOGGER.info("⚡ Byzantine: sending fake client request to all peers");
+        }
+    }
 }
