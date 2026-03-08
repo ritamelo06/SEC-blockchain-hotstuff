@@ -45,8 +45,6 @@ public class DHManager {
             return; 
         }
 
-        LOGGER.info("Starting DH exchange with peer " + peerId);
-
         try {
             DHMessage helloMsg = new DHMessage(
                     systemConfig.getLocalId(),

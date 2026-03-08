@@ -479,7 +479,6 @@ public class FaultyHotStuffReplica {
         voteMessage.setSigShare(sigShare);
         
         link.send(voteMessage, currentLeader);
-        LOGGER.info("Sent " + type + " vote for view " + currentView);
     }
     
     private void handleNewView(NewViewMessage msg, ProcessId sender) {

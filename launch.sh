@@ -2,13 +2,15 @@
 # =============================================================================
 # launch.sh
 #
-# Usage:
-#   ./launch.sh <faulty_peers> <clients> [class1 class2 ...]
-#
 # Example:
-# ./launch.sh 1 2 crash             # P4 gets "crash"
-# ./launch.sh 2 3 crash byzantine   # P6 gets "crash", P7 gets "byzantine"
-# ./launch.sh 2 3                   # both faulty peers default to "crash"
+# ./launch.sh 1 1
+# ./launch.sh 1 1 impersonate:P1
+# ./launch.sh 1 1 higherQC
+# ./launch.sh 1 1 crash
+# ./launch.sh 1 1 fakeReply
+# ./launch.sh 1 1 fakeProposal
+# ./launch.sh 1 1 swapQC
+# ./launch.sh 1 1 fakeClientRequest
 # =============================================================================
 
 set -euo pipefail
@@ -18,7 +20,7 @@ set -euo pipefail
 # --------------------------------------------------------------------------- #
 
 # Check the mandatory argument is present
-if [[ $# -ne 2 ]]; then
+if [[ $# -lt 2 ]]; then
   echo "Usage: $0 <faulty_peers> <clients> [fault_type1 fault_type2 ...]"
   exit 1
 fi
@@ -184,7 +186,7 @@ for (( i=1; i<=2*F+1; i++ )); do
   open_terminal "Honest Replica P${i}" \
     "mvn compile exec:java -Dexec.mainClass=depchain.consensus.HotStuffReplica -Dexec.args=\"P${i}\""
   echo "  Honest  P${i}"
-  sleep 0.25
+  sleep 0.5
 done
 
 for (( i=0; i<F; i++ )); do
@@ -193,7 +195,7 @@ for (( i=0; i<F; i++ )); do
   open_terminal "Faulty Replica P${PEER_NUM} (${FAULT})" \
     "mvn compile exec:java -Dexec.mainClass=depchain.consensus.FaultyHotStuffReplica -Dexec.args=\"P${PEER_NUM} ${FAULT}\""
   echo "  Faulty  P${PEER_NUM}  fault=${FAULT}"
-  sleep 0.25
+  sleep 0.5
 done
 
 for (( i=1; i<=N_CLIENTS; i++ )); do

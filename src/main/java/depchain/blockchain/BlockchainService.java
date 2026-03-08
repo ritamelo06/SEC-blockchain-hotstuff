@@ -46,13 +46,11 @@ public class BlockchainService {
     public void setLockQC(QuorumCertificate qc) {
         if (qc != null && (lockedQC == null || qc.getViewNumber() > lockedQC.getViewNumber())) {
             this.lockedQC = qc;
-            LOGGER.info("Locked QC updated to view " + qc.getViewNumber());
         }
     }
     public void setPrepareQC(QuorumCertificate qc) {
         if (qc != null && (prepareQC == null || qc.getViewNumber() > prepareQC.getViewNumber())) {
             this.prepareQC = qc;
-            LOGGER.info("Prepare QC updated to view " + qc.getViewNumber());
         }
     }
     public boolean isViewDecided(long viewNumber) {

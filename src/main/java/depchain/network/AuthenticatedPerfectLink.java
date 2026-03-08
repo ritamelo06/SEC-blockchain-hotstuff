@@ -206,7 +206,6 @@ public class AuthenticatedPerfectLink {
         startCleanupTask();
         startFailureDetector();
         
-        LOGGER.info("✅ AuthenticatedPerfectLink initialized for " + String.valueOf(systemConfig.getLocalId()));
     }
     
     /**
@@ -393,7 +392,6 @@ public class AuthenticatedPerfectLink {
 
             // Deserialize message
             Message message = Message.deserialize(data);
-            System.out.println(message.toString());
             
             // Update heartbeat
             lastHeartbeat.put(message.getSenderId(), System.currentTimeMillis());
@@ -507,7 +505,6 @@ public class AuthenticatedPerfectLink {
         if (pending != null) {
             pending.acked = true;
             pendingMessages.get(ackedSeq).remove(ackMessage.getSenderId());
-            LOGGER.warning("✅ Received ACK for seq=" + ackedSeq + " from " + ackMessage.getSenderId());
         }
     }
     
@@ -556,9 +553,6 @@ public class AuthenticatedPerfectLink {
                     try {
                         sendPacket(pending.signedData, pending.destination);
                         pending.markSent();
-                        LOGGER.warning("🔄 Retransmitting seq=" + seq +
-                                " to process " + processId +
-                                " (attempt " + pending.retryCount + ")");
                     } catch (IOException e) {
                         LOGGER.log(Level.WARNING, "Retransmission failed for seq=" + seq +
                                 " process=" + processId, e);
@@ -668,7 +662,6 @@ public class AuthenticatedPerfectLink {
      * Close the link
      */
     public void close() {
-        LOGGER.info("Closing AuthenticatedPerfectLink for " + systemConfig.getLocalProcess());
         running = false;
         
         // Interrupt threads
