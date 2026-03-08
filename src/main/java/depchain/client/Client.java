@@ -13,13 +13,8 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
 public class Client {
-    
-    private static final Logger LOGGER = Logger.getLogger(Client.class.getName());
-
     private AuthenticatedPerfectLink link;
     private SystemConfig systemConfig;
     private final MessageHandler messageHandler;
@@ -40,7 +35,7 @@ public class Client {
             this.systemConfig = new SystemConfig(id);
             this.link = new AuthenticatedPerfectLink(systemConfig, messageHandler);
         } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Failed to initialize Client");
+            System.out.println("Failed to initialize Client");
         }
     }
 
@@ -79,7 +74,7 @@ public class Client {
     private void handleMessage(PayloadMessage message, ProcessId sender) {
         // client already receives ACKS (handled by APL) and DHMessages (handled by DHManager)
         if (!systemConfig.isPeer(sender.getId())) {
-            LOGGER.warning("Received PayloadMessage from non-peer " + sender.getId());
+            System.out.println("Received PayloadMessage from non-peer " + sender.getId());
             return;
         }
         switch (message.getType()) {

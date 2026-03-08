@@ -7,7 +7,6 @@ import java.security.*;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.logging.Logger;
 
 /**
  * Manages the Diffie-Hellman state for communication with a single peer
@@ -15,7 +14,6 @@ import java.util.logging.Logger;
 */
 public class DHState {
 
-    private static final Logger LOGGER = Logger.getLogger(DHManager.class.getName());
     private static final String DH_ALGORITHM = "DH"; 
     private static final String KEY_ALGORITHM = "AES"; // algorithm for the resulting symmetric key
     private static final int KEY_SIZE_BITS = 256; 
@@ -107,7 +105,7 @@ public class DHState {
             keyPairGenerator.initialize(2048);
             this.ephemeralKeyPair = keyPairGenerator.generateKeyPair();
         } catch (Exception e) {
-            LOGGER.warning("Failed to regenerate keypair: " + e.getMessage());
+            System.out.println("Failed to regenerate keypair: " + e.getMessage());
         }
         this.peerPublicKeyEncoded = null;
         this.sharedSecret = null;

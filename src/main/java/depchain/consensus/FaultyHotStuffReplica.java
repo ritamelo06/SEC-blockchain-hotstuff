@@ -12,8 +12,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
 import depchain.blockchain.Block;
 import depchain.blockchain.BlockchainService;
@@ -33,8 +31,6 @@ import depchain.network.ProcessId;
 import depchain.threshsig.SigShare;
 
 public class FaultyHotStuffReplica {
-    
-    private static final Logger LOGGER = Logger.getLogger(FaultyHotStuffReplica.class.getName());
 
     private static final int VIEW_TIMEOUT_MS = 60000;
     
@@ -87,7 +83,7 @@ public class FaultyHotStuffReplica {
             this.blockchain = new BlockchainService(systemConfig);
             this.link = new AuthenticatedPerfectLink(systemConfig, this.messageHandler);
         } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Failed to initialize HotStuffReplica");
+            System.out.println("Failed to initialize HotStuffReplica");
         }
     }
 
@@ -283,7 +279,7 @@ public class FaultyHotStuffReplica {
             }
             catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                LOGGER.warning("Interrupted while waiting for " + type + " messages");
+                System.out.println("Interrupted while waiting for " + type + " messages");
                 break;
             }
         }
@@ -304,7 +300,7 @@ public class FaultyHotStuffReplica {
     }
 
     private void startReplica() {
-        LOGGER.info("Replica " + systemConfig.getLocalId() + " starting view " + currentView);
+        System.out.println("Replica " + systemConfig.getLocalId() + " starting view " + currentView);
 
         // reset hasVotedInPhase
         Arrays.fill(hasVotedInPhase, false);
@@ -324,7 +320,7 @@ public class FaultyHotStuffReplica {
         // wait for prepare message from leader
         PrepareMessage prepareMessage = (PrepareMessage)waitForMessage(MessageType.CONSENSUS_PREPARE);
         if (prepareMessage == null) {
-            LOGGER.warning("Timeout waiting for PREPARE, moving to next view");
+            System.out.println("Timeout waiting for PREPARE, moving to next view");
             return;
         }
 
@@ -335,12 +331,12 @@ public class FaultyHotStuffReplica {
         // Reject proposals for commands we never received — possible Byzantine leader
         // Timeout is given for possible network delays between client-replica communication
         if (!pendingCommandContains(decidedCommand, clientThatProposed, 2000)) {
-            LOGGER.warning("Leader proposed a command not in our pending queue — possible Byzantine leader, ignoring");
+            System.out.println("Leader proposed a command not in our pending queue — possible Byzantine leader, ignoring");
             return;
         }
 
         if (!blockchain.safeNode(prepareMessage)) {
-            LOGGER.warning("Unsafe proposal received, ignoring");
+            System.out.println("Unsafe proposal received, ignoring");
             return;
         }
 
@@ -353,18 +349,18 @@ public class FaultyHotStuffReplica {
         // wait for precommit message from leader
         PreCommitMessage preCommitMessage = (PreCommitMessage)waitForMessage(MessageType.CONSENSUS_PRE_COMMIT);
         if (preCommitMessage == null) {
-            LOGGER.warning("Timeout waiting for PRE_COMMIT, moving to next view");
+            System.out.println("Timeout waiting for PRE_COMMIT, moving to next view");
             return;
         }
 
         if (!blockchain.verifyQC(preCommitMessage.getPrepareQC())) {
-            LOGGER.warning("Invalid PRECOMMIT QC");
+            System.out.println("Invalid PRECOMMIT QC");
             return;
         }
 
         // Byzantine leader might send a valid QC for a different block to swap what gets locked
         if (!Arrays.equals(preCommitMessage.getPrepareQC().getBlockHash(), prepareMessage.getProposal().getHash())) {
-            LOGGER.warning("PRE_COMMIT QC block hash mismatch with PREPARE proposal — possible Byzantine leader");
+            System.out.println("PRE_COMMIT QC block hash mismatch with PREPARE proposal — possible Byzantine leader");
             return;
         }
 
@@ -376,17 +372,17 @@ public class FaultyHotStuffReplica {
         // wait for commit message from leader
         CommitMessage commitMessage = (CommitMessage)waitForMessage(MessageType.CONSENSUS_COMMIT);
         if (commitMessage == null) {
-            LOGGER.warning("Timeout waiting for COMMIT, moving to next view");
+            System.out.println("Timeout waiting for COMMIT, moving to next view");
             return;
         }
 
         if (!blockchain.verifyQC(commitMessage.getPreCommitQC())) {
-            LOGGER.warning("Invalid COMMIT QC");
+            System.out.println("Invalid COMMIT QC");
             return;
         }
 
         if (!Arrays.equals(commitMessage.getPreCommitQC().getBlockHash(), prepareMessage.getProposal().getHash())) {
-            LOGGER.warning("COMMIT QC block hash mismatch with PREPARE proposal — possible Byzantine leader");
+            System.out.println("COMMIT QC block hash mismatch with PREPARE proposal — possible Byzantine leader");
             return;
         }
 
@@ -398,17 +394,17 @@ public class FaultyHotStuffReplica {
         // wait for decide message from leader
         DecideMessage decideMessage = (DecideMessage)waitForMessage(MessageType.CONSENSUS_DECIDE);
         if (decideMessage == null) {
-            LOGGER.warning("Timeout waiting for DECIDE, moving to next view");
+            System.out.println("Timeout waiting for DECIDE, moving to next view");
             return;
         }
 
         if (!blockchain.verifyQC(decideMessage.getCommitQC())) {
-            LOGGER.warning("Invalid DECIDE QC");
+            System.out.println("Invalid DECIDE QC");
             return;
         }
 
         if (!Arrays.equals(decideMessage.getCommitQC().getBlockHash(), prepareMessage.getProposal().getHash())) {
-            LOGGER.warning("DECIDE QC block hash mismatch with PREPARE proposal — possible Byzantine leader");
+            System.out.println("DECIDE QC block hash mismatch with PREPARE proposal — possible Byzantine leader");
             return;
         }
 
@@ -462,7 +458,7 @@ public class FaultyHotStuffReplica {
                 break;
         }
         if (hasVoted) {
-            LOGGER.warning("Already voted in this phase!");
+            System.out.println("Already voted in this phase!");
             return;
         }
         
@@ -483,14 +479,14 @@ public class FaultyHotStuffReplica {
     
     private void handleNewView(NewViewMessage msg, ProcessId sender) {
         if (!systemConfig.isPeer(sender.getId())) {
-            LOGGER.warning("Received NEW_VIEW from non-peer " + sender.getId()); 
+            System.out.println("Received NEW_VIEW from non-peer " + sender.getId()); 
             return;
         }
         // Verify the carried QC before queueing — a Byzantine replica could advertise a
         // fake high-view QC to occupy a quorum slot and trick the leader into extending
         // from a non-existent parent block.
         if (!blockchain.verifyQC(msg.getQuorumCertificate())) {
-            LOGGER.warning("Rejected NEW_VIEW from " + msg.getSenderId() + " with invalid QC");
+            System.out.println("Rejected NEW_VIEW from " + msg.getSenderId() + " with invalid QC");
             return;
         }
         if (msg.getViewNumber() >= currentView - 1)
@@ -527,19 +523,19 @@ public class FaultyHotStuffReplica {
 
     private void handleVote(VoteMessage vote, ProcessId sender) {
         if (!systemConfig.isPeer(sender.getId())) {
-            LOGGER.warning("Received NEW_VIEW from non-peer " + sender.getId()); 
+            System.out.println("Received NEW_VIEW from non-peer " + sender.getId()); 
             return;
         }
         // Reject votes with no threshold signature share — a Byzantine replica may omit
         // the share to poison the QC without providing a traceable partial signature.
         if (vote.getSigShare() == null) {
-            LOGGER.warning("Rejected vote with null SigShare from " + sender.getId());
+            System.out.println("Rejected vote with null SigShare from " + sender.getId());
             return;
         }
         // Reject votes for a block other than the one this leader proposed — a Byzantine
         // replica may vote on a different hash to steer the QC or occupy a quorum slot.
         if (currentProposalHash != null && !Arrays.equals(vote.getBlockHash(), currentProposalHash)) {
-            LOGGER.warning("Rejected vote from " + sender.getId() + " with wrong block hash");
+            System.out.println("Rejected vote from " + sender.getId() + " with wrong block hash");
             return;
         }
         // check view number and replica isn't voting twice
@@ -551,7 +547,7 @@ public class FaultyHotStuffReplica {
         if (systemConfig.isClient(sender.getId()))
             pendingCommands.offer((PayloadMessage) msg);
         else { 
-            LOGGER.warning("Received CLIENT_REQUEST from non-client " + sender.getId()); 
+            System.out.println("Received CLIENT_REQUEST from non-client " + sender.getId()); 
         }
     }
     
@@ -641,7 +637,7 @@ public class FaultyHotStuffReplica {
     private QuorumCertificate checkHigherQC(QuorumCertificate prepareQC) {
         if ("higherQC".equals(byzantineType)) {
             prepareQC.setViewNumber(prepareQC.getViewNumber() + 100); // inflate view number by 100
-            LOGGER.info("⚡ Byzantine: inflating QC view number to 100");
+            System.out.println("⚡ Byzantine: inflating QC view number to 100");
             return prepareQC;
         }
         return prepareQC;
@@ -649,21 +645,21 @@ public class FaultyHotStuffReplica {
 
     private void checkImpersonateFault(NewViewMessage newViewMessage) {
         if ("impersonate".equals(byzantineType)  && this.targetPeerId != null) {
-            LOGGER.info("⚡ Byzantine: impersonating peer " + targetPeerId);
+            System.out.println("⚡ Byzantine: impersonating peer " + targetPeerId);
             newViewMessage.setSenderId(this.targetPeerId);
         }
     }
 
     private void checkCrashFault() {
         if ("crash".equals(byzantineType)) {
-            LOGGER.info("⚡ Byzantine: crashing ");
+            System.out.println("⚡ Byzantine: crashing ");
             System.exit(0);
         }
     }
 
     private Block checkfakeReply(Block decidedBlock) {
         if ("fakeReply".equals(byzantineType)) {
-            LOGGER.info("⚡ Byzantine replica: sending fake client reply for decided block");
+            System.out.println("⚡ Byzantine replica: sending fake client reply for decided block");
             decidedBlock.setCommand(("fake_reply_for_" + new String(decidedBlock.getCommand())).getBytes());
             return decidedBlock;
         }
@@ -672,7 +668,7 @@ public class FaultyHotStuffReplica {
 
     private byte[] checkFakeProposalFault(byte[] originalCommand) {
         if ("fakeProposal".equals(byzantineType)) {
-            LOGGER.info("⚡ Byzantine leader: proposing a fake command");
+            System.out.println("⚡ Byzantine leader: proposing a fake command");
             return ("fake_command_" + System.currentTimeMillis()).getBytes();
         }
         return originalCommand;
@@ -681,7 +677,7 @@ public class FaultyHotStuffReplica {
     private QuorumCertificate checkSwapQCFault(QuorumCertificate prepareQC, QuorumCertificate highQC) {
         if ("swapQC".equals(byzantineType)) {
             prepareQC = highQC;
-            LOGGER.info("⚡ Byzantine leader: swapping PREPARE QC with a different block's QC");
+            System.out.println("⚡ Byzantine leader: swapping PREPARE QC with a different block's QC");
             return prepareQC;
         }
         return prepareQC;
@@ -696,7 +692,7 @@ public class FaultyHotStuffReplica {
                     link.send(fakeRequest, peer);
                 }
             }
-            LOGGER.info("⚡ Byzantine: sending fake client request to all peers");
+            System.out.println("⚡ Byzantine: sending fake client request to all peers");
         }
     }
 }

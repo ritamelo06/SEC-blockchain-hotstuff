@@ -7,7 +7,6 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.logging.Logger;
 
 import depchain.config.SystemConfig;
 import depchain.consensus.QuorumCertificate;
@@ -16,8 +15,6 @@ import depchain.network.Message.MessageType;
 import depchain.threshsig.SigShare;
 
 public class BlockchainService {
-
-    private static final Logger LOGGER = Logger.getLogger(BlockchainService.class.getName());
 
     private final Map<String, Block> blockStore;  // hash -> Block
     private final Block genesisBlock;
@@ -58,7 +55,7 @@ public class BlockchainService {
     }
     public void markViewDecided(long viewNumber) {
         decidedViews.add(viewNumber);
-        LOGGER.info("View " + viewNumber + " marked as decided");
+        System.out.println("View " + viewNumber + " marked as decided");
     }
 
     public boolean verifyQC(QuorumCertificate qc) {
@@ -74,7 +71,7 @@ public class BlockchainService {
         int l = systemConfig.getGroupKey().getL();
 
         if (sigShares.length < k) {
-            LOGGER.warning("QC has insufficient sig shares: " + sigShares.length + " (need " + k + ")");
+            System.out.println("QC has insufficient sig shares: " + sigShares.length + " (need " + k + ")");
             return false;
         }
 
@@ -91,7 +88,7 @@ public class BlockchainService {
                 systemConfig.getGroupKey().getExponent()
             );
         } catch (Exception e) {
-            LOGGER.warning("Threshold QC verification failed: " + e.getMessage());
+            System.out.println("Threshold QC verification failed: " + e.getMessage());
             return false;
         }
     }
@@ -156,7 +153,7 @@ public class BlockchainService {
         // Verify block hash is correct
         byte[] computedHash = block.getHash();
         if (!Arrays.equals(computedHash, block.getHash())) {
-            LOGGER.warning("Block hash mismatch");
+            System.out.println("Block hash mismatch");
             return false;
         }
         
@@ -164,14 +161,14 @@ public class BlockchainService {
         if (block.getParentHash() != null) {
             Block parent = getBlock(block.getParentHash());
             if (parent == null) {
-                LOGGER.warning("Parent block not found");
+                System.out.println("Parent block not found");
                 return false;
             }
         }
         
         // Verify QC if present
         if (block.getQC() != null && !verifyQC(block.getQC())) {
-            LOGGER.warning("Block QC is invalid");
+            System.out.println("Block QC is invalid");
             return false;
         }
         
@@ -181,8 +178,8 @@ public class BlockchainService {
     public void executeBlock(Block block) {
         // append to blockchain
         addBlock(block);
-        LOGGER.info("Executing block at view " + block.getViewNumber()); 
-        LOGGER.info("command=" + new String(block.getCommand(), java.nio.charset.StandardCharsets.UTF_8));
+        System.out.println("Executing block at view " + block.getViewNumber()); 
+        System.out.println("command=" + new String(block.getCommand(), java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private byte[] createVoteDigest(QuorumCertificate qc) {

@@ -24,8 +24,6 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
 import javax.crypto.SecretKey;
 
@@ -44,7 +42,6 @@ import depchain.crypto.diffiehellman.DHMessage.DHMessageType;
  * - HMACs for authentication
  */
 public class AuthenticatedPerfectLink {
-    private static final Logger LOGGER = Logger.getLogger(AuthenticatedPerfectLink.class.getName());
     
     // Constants
     private static final int MAX_PACKET_SIZE = 65535;
@@ -213,12 +210,12 @@ public class AuthenticatedPerfectLink {
      */
     public void send(Message message, ProcessId destination) {
         if (!running) {
-            LOGGER.warning("Attempted to send on closed link");
+            System.out.println("Attempted to send on closed link");
             return;
         }
         
         if (destination.getId().equals(systemConfig.getLocalProcess().getId())) {
-            LOGGER.warning("Attempted to send message to self");
+            System.out.println("Attempted to send message to self");
             return;
         }
         
@@ -226,7 +223,7 @@ public class AuthenticatedPerfectLink {
             try {
                 sendInternal(message, destination);
             } catch (Exception e) {
-                LOGGER.log(Level.SEVERE, "Failed to send message to " + destination, e);
+                System.out.println("Failed to send message to " + destination);
             }
         });
     }
@@ -346,7 +343,7 @@ public class AuthenticatedPerfectLink {
             sendPacket(baos.toByteArray(), dest);
             
         } catch (Exception e) {
-            LOGGER.warning("Failed to send ACK" + e);
+            System.out.println("Failed to send ACK" + e);
         }
     }
     
@@ -365,7 +362,7 @@ public class AuthenticatedPerfectLink {
                 // Expected, just continue
             } catch (IOException e) {
                 if (running) {
-                    LOGGER.log(Level.WARNING, "Error in receive loop", e);
+                    System.out.println("Error in receive loop");
                 }
             }
         }
@@ -400,11 +397,11 @@ public class AuthenticatedPerfectLink {
          
                 PublicKey publicKey = systemConfig.getPublicKeys().get(message.getSenderId());
                 if (publicKey == null) {
-                    LOGGER.warning("Public key non existent with " + message.getSenderId());
+                    System.out.println("Public key non existent with " + message.getSenderId());
                     return;
                 }
                 if (!CryptoUtils.verify(data, integrityCheck, publicKey)) {
-                    LOGGER.warning("❌ Invalid DS from " + message.getSenderId());
+                    System.out.println("❌ Invalid DS from " + message.getSenderId());
                     return;
                 }
             } 
@@ -412,11 +409,11 @@ public class AuthenticatedPerfectLink {
                 
                 SecretKey symmetricKey = systemConfig.getSymmetricKeys().get(message.getSenderId());
                 if (symmetricKey == null) {
-                    LOGGER.warning("Shared key not established yet with " + message.getSenderId());
+                    System.out.println("Shared key not established yet with " + message.getSenderId());
                     return;
                 }
                 if (!CryptoUtils.verify(data, symmetricKey, integrityCheck)) {
-                    LOGGER.warning("❌ Invalid HMAC from " + message.getSenderId());
+                    System.out.println("❌ Invalid HMAC from " + message.getSenderId());
                     return;
                 }
             }
@@ -424,7 +421,7 @@ public class AuthenticatedPerfectLink {
             // Check for duplicate
             MessageKey key = new MessageKey(message.getSenderId(), message.getSequenceNumber());
             if (deliveredMessages.containsKey(key)) {
-                LOGGER.warning("🔄 Duplicate message detected: " + key);
+                System.out.println("🔄 Duplicate message detected: " + key);
 
                 if (!(message instanceof AcknowledgmentMessage) &&
                 !(message instanceof DHMessage && ((DHMessage)message).getDHType() == DHMessageType.ACK_DH))
@@ -444,7 +441,7 @@ public class AuthenticatedPerfectLink {
             receiveQueue.offer(new ReceivedMessage(message, systemConfig.getProcessId(message.getSenderId())));
             
         } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Error processing packet", e);
+            System.out.println("Error processing packet");
         }
     }
     
@@ -516,7 +513,7 @@ public class AuthenticatedPerfectLink {
             try {
                 checkRetransmissions();
             } catch (Exception e) {
-                LOGGER.log(Level.WARNING, "Error in retransmission checker", e);
+                System.out.println("Error in retransmission checker");
             }
         }, systemConfig.getRetransmitTimeoutMs(), systemConfig.getRetransmitTimeoutMs() / 2, TimeUnit.MILLISECONDS);
     }
@@ -554,8 +551,8 @@ public class AuthenticatedPerfectLink {
                         sendPacket(pending.signedData, pending.destination);
                         pending.markSent();
                     } catch (IOException e) {
-                        LOGGER.log(Level.WARNING, "Retransmission failed for seq=" + seq +
-                                " process=" + processId, e);
+                        System.out.println("Retransmission failed for seq=" + seq +
+                                " process=" + processId);
                     }
                 }
             }
@@ -574,7 +571,7 @@ public class AuthenticatedPerfectLink {
             try {
                 checkFailures();
             } catch (Exception e) {
-                LOGGER.log(Level.WARNING, "Error in failure detector", e);
+                System.out.println("Error in failure detector");
             }
         }, systemConfig.getFailureDetectionTimeoutMs(), systemConfig.getFailureDetectionTimeoutMs() / 2, TimeUnit.MILLISECONDS);
     }
@@ -591,7 +588,7 @@ public class AuthenticatedPerfectLink {
             
             if (!peerId.equals(systemConfig.getLocalId()) && 
                 now - lastSeen > systemConfig.getFailureDetectionTimeoutMs()) {
-                LOGGER.warning("⚠️ Peer " + peerId + " suspected faulty (last seen " + 
+                System.out.println("⚠️ Peer " + peerId + " suspected faulty (last seen " + 
                               (now - lastSeen) + "ms ago)");
             }
         }
@@ -605,7 +602,7 @@ public class AuthenticatedPerfectLink {
             try {
                 cleanupDeliveredMessages();
             } catch (Exception e) {
-                LOGGER.log(Level.WARNING, "Error in cleanup", e);
+                System.out.println("Error in cleanup");
             }
         }, CLEANUP_INTERVAL_MS, CLEANUP_INTERVAL_MS, TimeUnit.MILLISECONDS);
     }
@@ -679,16 +676,16 @@ public class AuthenticatedPerfectLink {
         // Wait for termination
         try {
             if (!executor.awaitTermination(2, TimeUnit.SECONDS)) {
-                LOGGER.warning("Executor did not terminate");
+                System.out.println("Executor did not terminate");
             }
             if (!scheduler.awaitTermination(2, TimeUnit.SECONDS)) {
-                LOGGER.warning("Scheduler did not terminate");
+                System.out.println("Scheduler did not terminate");
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
         
-        LOGGER.info("AuthenticatedPerfectLink closed");
+        System.out.println("AuthenticatedPerfectLink closed");
     }
     
     // Getters

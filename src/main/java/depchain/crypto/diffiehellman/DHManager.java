@@ -7,7 +7,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.logging.Logger;
 
 import javax.crypto.SecretKey;
 
@@ -15,7 +14,6 @@ import depchain.config.SystemConfig;
 import depchain.network.AuthenticatedPerfectLink;
 
 public class DHManager {
-    private static final Logger LOGGER = Logger.getLogger(DHManager.class.getName());
     
     private final SystemConfig systemConfig;
     private final AuthenticatedPerfectLink link;
@@ -31,7 +29,7 @@ public class DHManager {
                 try {
                     dhStates.put(peerId, new DHState(peerId));
                 } catch (NoSuchAlgorithmException e) {
-                    LOGGER.severe("Failed to create DHState for peer " + peerId);
+                    System.out.println("Failed to create DHState for peer " + peerId);
                 }
             }
         }
@@ -55,7 +53,7 @@ public class DHManager {
             link.send(helloMsg, systemConfig.getPeers().get(peerId));
         } 
         catch (Exception e) {
-            LOGGER.severe("Failed to create DHMessage for peer " + peerId + ":" + e.getMessage());
+            System.out.println("Failed to create DHMessage for peer " + peerId + ":" + e.getMessage());
             state.reset();
         }
     } 
@@ -65,7 +63,7 @@ public class DHManager {
         DHState state = dhStates.get(senderId);
 
         if (state == null) { 
-            LOGGER.warning("Received DH message from unknown peer: " + senderId);
+            System.out.println("Received DH message from unknown peer: " + senderId);
             return; 
         }
 
@@ -106,7 +104,7 @@ public class DHManager {
             computeSecretIfReady(senderId);
             
         } catch (Exception e) {
-            LOGGER.severe("Error handling HELLO from " + senderId + ": " + e.getMessage());
+            System.out.println("Error handling HELLO from " + senderId + ": " + e.getMessage());
             state.reset();
         }
     }
@@ -125,7 +123,7 @@ public class DHManager {
             computeSecretIfReady(senderId);
             
         } catch (Exception e) {
-            LOGGER.severe("Error handling PUBLIC_KEY from " + senderId + ": " + e.getMessage());
+            System.out.println("Error handling PUBLIC_KEY from " + senderId + ": " + e.getMessage());
             state.reset();
         }
     }
@@ -141,7 +139,7 @@ public class DHManager {
             computeSecretIfReady(senderId);
 
         } catch (Exception e) {
-            LOGGER.severe("Error handling DH_ACK from " + senderId + ": " + e.getMessage());
+            System.out.println("Error handling DH_ACK from " + senderId + ": " + e.getMessage());
             state.reset();
         }
     }
@@ -152,9 +150,9 @@ public class DHManager {
             try {
                 SecretKey sharedSecret = state.computeSharedSecret();
                 systemConfig.setSymmetricKey(peerId, sharedSecret);  // register shared key in systemConfig
-                LOGGER.info("DH completed with peer " + peerId);
+                System.out.println("DH completed with peer " + peerId);
             } catch (Exception e) {
-                LOGGER.severe("Failed to compute shared secret with peer " + peerId + ": " + e.getMessage());
+                System.out.println("Failed to compute shared secret with peer " + peerId + ": " + e.getMessage());
                 state.reset();
                 scheduler.schedule(() -> startExchangeWithPeer(peerId), 5, TimeUnit.SECONDS);
             }

@@ -17,8 +17,6 @@ import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 import java.util.List;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
@@ -30,8 +28,6 @@ import javax.crypto.spec.SecretKeySpec;
  * Uses Java's built-in cryptographic providers.
  */
 public class CryptoUtils {
-    private static final Logger LOGGER = Logger.getLogger(CryptoUtils.class.getName());
-
     private static final String SIGNATURE_ALGORITHM = "SHA256withRSA";
     private static final String KEY_ALGORITHM = "RSA";
     private static final String HASH_ALGORITHM = "SHA-256";
@@ -58,7 +54,7 @@ public class CryptoUtils {
             signature.update(data);
             return signature.sign();
         } catch (NoSuchAlgorithmException | InvalidKeyException | SignatureException e) {
-            LOGGER.log(Level.SEVERE, "Cryptographic failure during signing", e);
+            System.out.println("Cryptographic failure during signing");
             return null; 
         }
     }
@@ -74,9 +70,9 @@ public class CryptoUtils {
             return signature.verify(signatureBytes);
         } catch (NoSuchAlgorithmException | InvalidKeyException | SignatureException e) {
             // Log the actual cause and correct the action description
-            LOGGER.log(Level.SEVERE, "Security exception during signature verification", e);
+            System.out.println("Security exception during signature verification");
         } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Unexpected error during verification", e);
+            System.out.println("Unexpected error during verification");
         }
         return false;
     }
