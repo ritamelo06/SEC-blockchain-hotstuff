@@ -1,6 +1,8 @@
 package depchain.config;
 
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.net.InetAddress;
 import java.security.PrivateKey;
 import java.security.PublicKey;
@@ -38,8 +40,12 @@ public class SystemConfig {
 
     public SystemConfig(String id) throws Exception {
 
-        Properties props = new Properties(); 
-        props.load(new FileInputStream("src/main/resources/config.properties"));
+        Properties props = new Properties();
+        try {
+            props.load(new FileInputStream("src/main/resources/demo.properties"));
+        } catch (Exception e) {
+            props.load(new FileInputStream("src/main/resources/config.properties"));
+        }
 
         this.faultyPeers = Integer.parseInt(props.getProperty("n.faulty.peers"));
 

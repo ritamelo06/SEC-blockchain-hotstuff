@@ -24,7 +24,11 @@ public class ThresholdKeySetup {
     public static void main(String[] args) throws Exception {
 
         Properties props = new Properties();
-        props.load(new FileInputStream("src/main/resources/config.properties"));
+        try {
+            props.load(new FileInputStream("src/main/resources/demo.properties"));
+        } catch (Exception e) {
+            props.load(new FileInputStream("src/main/resources/config.properties"));
+        }
 
         String[] peerIds = props.getProperty("peers.ids").split(",");
         int l = peerIds.length;
