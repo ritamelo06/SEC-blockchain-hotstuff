@@ -133,6 +133,20 @@ echo ""
 # 4. GENERATE KEYS
 # --------------------------------------------------------------------------- #
 
+nohup java -cp . depchain.crypto.ThresholdKeySetup > /dev/null 2>&1 &
+
+mkdir -p src/resource/keys
+
+for (( i=1; i<=N; i++ )); do
+  openssl genrsa -out "src/resource/keys/privatekeyP${i}.key" 2048
+  openssl rsa -in "src/resource/keys/privatekeyP${i}.key" -pubout -out "src/resource/keys/publickeyP${i}.key"
+  echo "Generated key pair P${i}"
+done
+for (( i=1; i<=N_CLIENTS; i++ )); do
+  openssl genrsa -out "src/resource/keys/privatekeyC${i}.key" 2048
+  openssl rsa -in "src/resource/keys/privatekeyC${i}.key" -pubout -out "src/resource/keys/publickeyC${i}.key"
+  echo "Generated key pair C${i}"
+done
 
 # --------------------------------------------------------------------------- #
 # 4. DETECT WORKING TERMINAL
