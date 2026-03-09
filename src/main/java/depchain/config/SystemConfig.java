@@ -149,4 +149,12 @@ public class SystemConfig {
         }
         this.symmetricKeys.put(peerId, key);
     }
+
+    public void clearSymmetricKeysForPeers() {
+        for (String peerId : peers.keySet()) {
+            if (!peerId.equals(getLocalId())) {
+                symmetricKeys.remove(peerId);
+            }
+        }
+    }
 }

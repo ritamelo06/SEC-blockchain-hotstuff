@@ -14,7 +14,7 @@ import depchain.config.SystemConfig;
 import depchain.network.AuthenticatedPerfectLink;
 
 public class DHManager {
-    
+
     private final SystemConfig systemConfig;
     private final AuthenticatedPerfectLink link;
     private final Map<String, DHState> dhStates = new ConcurrentHashMap<>();
@@ -25,7 +25,7 @@ public class DHManager {
         this.link = link;
 
         for (String peerId : systemConfig.getProcessIds().keySet()) {
-            if (peerId != systemConfig.getLocalId()) {
+            if (!peerId.equals(systemConfig.getLocalId())) {
                 try {
                     dhStates.put(peerId, new DHState(peerId));
                 } catch (NoSuchAlgorithmException e) {
@@ -38,33 +38,31 @@ public class DHManager {
     public void startExchangeWithPeer(String peerId) {
         DHState state = dhStates.get(peerId);
 
-        // check if peer unknown or DH already done
-        if (state == null || state.isComplete()) { 
-            return; 
+        if (state == null || state.isComplete()) {
+            return;
         }
 
         try {
             DHMessage helloMsg = new DHMessage(
                     systemConfig.getLocalId(),
                     DHMessage.DHMessageType.HELLO,
-                    state.getEphemeralPublicKey(),  // send ephemeral public key to peer
-                    systemConfig.getPrivateKey()    // private key to sign  DHMessage
+                    state.getEphemeralPublicKey(),
+                    systemConfig.getPrivateKey()
             );
             link.send(helloMsg, systemConfig.getPeers().get(peerId));
-        } 
-        catch (Exception e) {
-            System.out.println("Failed to create DHMessage for peer " + peerId + ":" + e.getMessage());
+        } catch (Exception e) {
+            System.out.println("Failed to create DHMessage for peer " + peerId + ": " + e.getMessage());
             state.reset();
         }
-    } 
+    }
 
     public void handleDHMessage(DHMessage msg) {
         String senderId = msg.getSenderId();
         DHState state = dhStates.get(senderId);
 
-        if (state == null) { 
+        if (state == null) {
             System.out.println("Received DH message from unknown peer: " + senderId);
-            return; 
+            return;
         }
 
         switch (msg.getDHType()) {
@@ -81,28 +79,24 @@ public class DHManager {
     }
 
     private void handleHelloMsg(String senderId, DHMessage msg) {
-
         DHState state = dhStates.get(senderId);
-        
+
         try {
-            // Store peer´s ephemeral key received from HELLO           
             PublicKey peerPublicKey = msg.getPublicKey();
             state.setPeerPublicKey(peerPublicKey.getEncoded());
 
             link.sendAck(senderId, msg.getSequenceNumber());
 
-            // Send back our PUBLIC_KEY in response
             DHMessage pubKeyMsg = new DHMessage(
                     systemConfig.getLocalId(),
                     DHMessage.DHMessageType.PUBLIC_KEY,
-                    state.getEphemeralPublicKey(),   // send ephemeral public key to peer
-                    systemConfig.getPrivateKey()     // private key to sign  DHMessage
+                    state.getEphemeralPublicKey(),
+                    systemConfig.getPrivateKey()
             );
             link.send(pubKeyMsg, systemConfig.getProcessId(senderId));
-            
-            // Compute symmetric key if we already have both public keys
+
             computeSecretIfReady(senderId);
-            
+
         } catch (Exception e) {
             System.out.println("Error handling HELLO from " + senderId + ": " + e.getMessage());
             state.reset();
@@ -111,17 +105,15 @@ public class DHManager {
 
     private void handlePublicKeyMsg(String senderId, DHMessage msg) {
         DHState state = dhStates.get(senderId);
-        
+
         try {
-            // Store peer´s ephemeral key
             PublicKey peerPublicKey = msg.getPublicKey();
             state.setPeerPublicKey(peerPublicKey.getEncoded());
 
             link.sendAck(senderId, msg.getSequenceNumber());
-            
-            // Compute symmetric key if we already have both public keys
+
             computeSecretIfReady(senderId);
-            
+
         } catch (Exception e) {
             System.out.println("Error handling PUBLIC_KEY from " + senderId + ": " + e.getMessage());
             state.reset();
@@ -132,12 +124,7 @@ public class DHManager {
         DHState state = dhStates.get(senderId);
 
         try {
-
-            // If we already have the peer's public key stored (meaning we are
-            // the initiator who previously sent HELLO and received PUBLIC_KEY),
-            // we can now compute the shared secret.
             computeSecretIfReady(senderId);
-
         } catch (Exception e) {
             System.out.println("Error handling DH_ACK from " + senderId + ": " + e.getMessage());
             state.reset();
@@ -146,38 +133,38 @@ public class DHManager {
 
     private void computeSecretIfReady(String peerId) {
         DHState state = dhStates.get(peerId);
-        if (state.hasPeerPublicKey() && !state.isComplete()) {
-            try {
-                SecretKey sharedSecret = state.computeSharedSecret();
-                systemConfig.setSymmetricKey(peerId, sharedSecret);  // register shared key in systemConfig
+        if (!state.hasPeerPublicKey() || state.isComplete()) {
+            return;
+        }
+        try {
+            SecretKey sharedSecret = state.computeSharedSecret();
+            if (sharedSecret != null) {
+                systemConfig.setSymmetricKey(peerId, sharedSecret);
                 System.out.println("DH completed with peer " + peerId);
-            } catch (Exception e) {
-                System.out.println("Failed to compute shared secret with peer " + peerId + ": " + e.getMessage());
-                state.reset();
-                scheduler.schedule(() -> startExchangeWithPeer(peerId), 5, TimeUnit.SECONDS);
             }
+        } catch (IllegalStateException e) {
+            // State was reset between hasPeerPublicKey() check and computeSharedSecret() —
+            // the peer will re-initiate or we will retry via startExchangeWithPeer().
+            System.out.println("DH state was reset mid-computation for " + peerId + ", will retry");
+            scheduler.schedule(() -> startExchangeWithPeer(peerId), 1, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            System.out.println("Failed to compute shared secret with peer " + peerId + ": " + e.getMessage());
+            state.reset();
+            scheduler.schedule(() -> startExchangeWithPeer(peerId), 5, TimeUnit.SECONDS);
         }
     }
 
-    public void startExchangesWithOtherPeers() { // DH for replicas
-        
+    public void startExchangesWithOtherPeers() {
         for (String peerId : dhStates.keySet()) {
-
-            // if DH hasn't been done for a peer with lower Id
             if (systemConfig.isPeer(peerId) && numericId(peerId) < numericId(systemConfig.getLocalId())) {
-
                 startExchangeWithPeer(peerId);
             }
         }
     }
 
-    public void startExchangesWithAllPeers() { // DH for clients
-        
+    public void startExchangesWithAllPeers() {
         for (String peerId : dhStates.keySet()) {
-
-            // if DH hasn't been done with that replica
             if (systemConfig.isPeer(peerId)) {
-
                 startExchangeWithPeer(peerId);
             }
         }
@@ -185,6 +172,19 @@ public class DHManager {
 
     private static int numericId(String id) {
         return Integer.parseInt(id.substring(1));
+    }
+
+    /**
+     * Resets DH states for all peers so a fresh exchange can be started.
+     * Must be called *after* symmetric keys have been cleared in SystemConfig
+     * and *before* startExchangesWithOtherPeers() is called again.
+     */
+    public void resetDHStatesForPeers() {
+        for (String peerId : dhStates.keySet()) {
+            if (systemConfig.isPeer(peerId)) {
+                dhStates.get(peerId).reset();
+            }
+        }
     }
 
     public void shutdown() {
