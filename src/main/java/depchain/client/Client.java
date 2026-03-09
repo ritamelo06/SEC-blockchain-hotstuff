@@ -55,7 +55,6 @@ public class Client {
 
             try {
 
-                System.out.print("> ");
                 String command = reader.readLine();
 
                 if (command == null || command.trim().isEmpty()) continue;
