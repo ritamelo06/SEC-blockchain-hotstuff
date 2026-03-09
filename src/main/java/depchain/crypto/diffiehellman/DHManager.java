@@ -82,6 +82,8 @@ public class DHManager {
         DHState state = dhStates.get(senderId);
 
         try {
+            state.reset();
+
             PublicKey peerPublicKey = msg.getPublicKey();
             state.setPeerPublicKey(peerPublicKey.getEncoded());
 

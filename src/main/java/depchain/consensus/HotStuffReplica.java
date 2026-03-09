@@ -128,10 +128,21 @@ public class HotStuffReplica {
      */
     private void doKeyRefresh(long view) {
         System.out.println("Coordinated key refresh after view " + view);
-        systemConfig.clearSymmetricKeysForPeers();
+        long refreshStart = System.currentTimeMillis();
+
+        // Wait for any in-flight async sends (e.g. DECIDE) to complete before
+        // clearing keys.
+        try {
+            Thread.sleep(500);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+
+        systemConfig.clearSymmetricKeysForPeersOlderThan(refreshStart);
         link.resetForKeyRefresh();
         link.getDHManager().resetDHStatesForPeers();
         link.diffieHellmanReplica();
+        link.clearPendingMessagesForPeers();
         System.out.println("Key refresh complete after view " + view);
     }
 

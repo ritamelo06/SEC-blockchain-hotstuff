@@ -593,7 +593,9 @@ public class AuthenticatedPerfectLink {
         // We snapshot the target count once so it can't shift during the wait.
         int target = getAlivePeersCount();
         while (getSymmetricKeysForPeersCount() < target) {
-            try { Thread.sleep(100); } catch (InterruptedException e) {
+            try { 
+                Thread.sleep(100); 
+            } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;
             }
@@ -623,7 +625,21 @@ public class AuthenticatedPerfectLink {
     public void resetForKeyRefresh() {
         resetLock.writeLock().lock();
         try {
-            // Remove pending messages aimed at peers
+            deliveredMessages.keySet().removeIf(
+                    key -> systemConfig.isPeer(key.senderId) && !key.senderId.equals(systemConfig.getLocalId()));
+        } finally {
+            resetLock.writeLock().unlock();
+        }
+    }
+
+    /**
+     * Drops all pending messages destined for peers. Called after a key-refresh
+     * DH exchange completes so that pre-refresh messages (whose HMACs were
+     * computed with the old key) are never retransmitted again.
+     */
+    public void clearPendingMessagesForPeers() {
+        resetLock.writeLock().lock();
+        try {
             Iterator<Map.Entry<Long, Map<String, PendingMessage>>> outerIter =
                     pendingMessages.entrySet().iterator();
             while (outerIter.hasNext()) {
@@ -631,18 +647,6 @@ public class AuthenticatedPerfectLink {
                 outerEntry.getValue().keySet().removeIf(
                         destId -> systemConfig.isPeer(destId) && !destId.equals(systemConfig.getLocalId()));
                 if (outerEntry.getValue().isEmpty()) outerIter.remove();
-            }
-
-            // Clear delivered-message records from peers so sequence numbers don't
-            // collide after the reset.
-            deliveredMessages.keySet().removeIf(
-                    key -> systemConfig.isPeer(key.senderId) && !key.senderId.equals(systemConfig.getLocalId()));
-
-            // Reset sequence numbers for peers
-            for (String peerId : systemConfig.getPeers().keySet()) {
-                if (!peerId.equals(systemConfig.getLocalId())) {
-                    nextSeqNumbers.remove(peerId);
-                }
             }
         } finally {
             resetLock.writeLock().unlock();

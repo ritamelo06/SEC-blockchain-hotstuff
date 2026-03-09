@@ -1,8 +1,6 @@
 package depchain.config;
 
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
-import java.io.IOException;
 import java.net.InetAddress;
 import java.security.PrivateKey;
 import java.security.PublicKey;
@@ -26,6 +24,7 @@ public class SystemConfig {
     private final Map<String, ProcessId> clients;
     private final PrivateKey privateKey;
     private Map<String, SecretKey> symmetricKeys;
+    private final Map<String, Long> symmetricKeyTimestamps = new ConcurrentHashMap<>();
     private final Map<String, PublicKey> publicKeys;
 
     private final int retransmitTimeoutMs;
@@ -148,12 +147,26 @@ public class SystemConfig {
             this.symmetricKeys = new ConcurrentHashMap<>();
         }
         this.symmetricKeys.put(peerId, key);
+        this.symmetricKeyTimestamps.put(peerId, System.currentTimeMillis());
     }
 
     public void clearSymmetricKeysForPeers() {
         for (String peerId : peers.keySet()) {
             if (!peerId.equals(getLocalId())) {
                 symmetricKeys.remove(peerId);
+                symmetricKeyTimestamps.remove(peerId);
+            }
+        }
+    }
+
+    public void clearSymmetricKeysForPeersOlderThan(long beforeTimestamp) {
+        for (String peerId : peers.keySet()) {
+            if (!peerId.equals(getLocalId())) {
+                Long ts = symmetricKeyTimestamps.get(peerId);
+                if (ts == null || ts < beforeTimestamp) {
+                    symmetricKeys.remove(peerId);
+                    symmetricKeyTimestamps.remove(peerId);
+                }
             }
         }
     }
