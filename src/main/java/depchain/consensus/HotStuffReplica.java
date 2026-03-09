@@ -176,6 +176,10 @@ public class HotStuffReplica {
         // PRE-COMMIT phase
         List<VoteMessage> prepareVotes = waitForMessages(MessageType.CONSENSUS_VOTE_PREPARE, currentView);
         prepareQC = createQC(prepareVotes);
+        if (!blockchain.verifyQC(prepareQC)) {
+            System.out.println("Invalid QC obtained from commit votes");
+            return;
+        }
         blockchain.setPrepareQC(prepareQC);
         PreCommitMessage preCommitMessage = new PreCommitMessage(systemConfig.getLocalId(), currentView, prepareQC);
         link.broadcast(preCommitMessage);
@@ -190,6 +194,10 @@ public class HotStuffReplica {
         List<VoteMessage> preCommitVotes = waitForMessages(MessageType.CONSENSUS_VOTE_PRE_COMMIT, currentView);
         
         QuorumCertificate preCommitQC = createQC(preCommitVotes);
+        if (!blockchain.verifyQC(preCommitQC)) {
+            System.out.println("Invalid QC obtained from preCommit votes");
+            return;
+        }
         blockchain.setLockQC(preCommitQC);
         CommitMessage commitMessage = new CommitMessage(systemConfig.getLocalId(), currentView, preCommitQC);
         link.broadcast(commitMessage);
@@ -204,6 +212,10 @@ public class HotStuffReplica {
         List<VoteMessage> commitVotes = waitForMessages(MessageType.CONSENSUS_VOTE_COMMIT, currentView);
 
         QuorumCertificate commitQC = createQC(commitVotes);
+        if (!blockchain.verifyQC(commitQC)) {
+            System.out.println("Invalid QC obtained from commit votes");
+            return;
+        }
         DecideMessage decideMessage = new DecideMessage(systemConfig.getLocalId(), currentView, commitQC);
         link.broadcast(decideMessage);
 
