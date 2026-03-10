@@ -68,6 +68,7 @@ done
 # 3. WRITE CONFIG FILE
 # --------------------------------------------------------------------------- #
 
+mkdir -p src/main/resources
 CONFIG_FILE="src/main/resources/demo.properties"
 
 {
