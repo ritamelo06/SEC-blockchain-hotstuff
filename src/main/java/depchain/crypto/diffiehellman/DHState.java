@@ -131,9 +131,6 @@ public class DHState {
 
     /**
      * Atomically wipes all state and generates fresh ephemeral keys.
-     * Any computeSharedSecret() call racing with this will either see
-     * the old complete state (and return) or the new blank state (and fail
-     * with IllegalStateException, which the caller handles by scheduling retry).
      */
     public void reset() {
         lock.lock();
@@ -142,8 +139,7 @@ public class DHState {
             this.sharedSecret = null;
             this.complete = false;
             this.startTime = System.currentTimeMillis();
-            // Generate new ephemeral keys last so getEphemeralPublicKey() never
-            // returns a key whose corresponding private key has been discarded.
+            // Generate new ephemeral keys
             this.ephemeralKeyPair = generateKeyPair();
         } finally {
             lock.unlock();

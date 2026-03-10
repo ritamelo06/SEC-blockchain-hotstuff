@@ -41,11 +41,6 @@ import depchain.crypto.diffiehellman.DHMessage.DHMessageType;
  * - Acknowledgments for reliability
  * - Retransmission with exponential backoff
  * - HMACs for authentication
- *
- * Thread-safety fix: resetForKeyRefresh() now holds a write-lock that prevents
- * the receiver and retransmission threads from reading/writing the maps that are
- * being cleared. Normal send/receive operations hold the read-lock so they can
- * proceed concurrently with each other.
  */
 public class AuthenticatedPerfectLink {
 
@@ -71,12 +66,7 @@ public class AuthenticatedPerfectLink {
     Map<Long, Map<String, PendingMessage>> pendingMessages = new ConcurrentHashMap<>();
     private final Map<String, Long> lastHeartbeat;
 
-    /**
-     * Guards the maps that are wiped during a key refresh
-     * (deliveredMessages, pendingMessages, nextSeqNumbers).
-     * Writers (resetForKeyRefresh) take the write lock; readers/updaters
-     * (send, receive, retransmit) take the read lock.
-     */
+    // Guards the maps that are wiped during a key refresh
     private final ReentrantReadWriteLock resetLock = new ReentrantReadWriteLock();
 
     // Threading
@@ -86,10 +76,6 @@ public class AuthenticatedPerfectLink {
     private volatile boolean running;
     private Thread receiverThread;
     private Thread processorThread;
-
-    // -------------------------------------------------------------------------
-    // Inner classes (unchanged)
-    // -------------------------------------------------------------------------
 
     private static class MessageKey {
         final String senderId;
@@ -167,10 +153,6 @@ public class AuthenticatedPerfectLink {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Constructor
-    // -------------------------------------------------------------------------
-
     public AuthenticatedPerfectLink(
             SystemConfig systemConfig,
             MessageHandler messageHandler) throws SocketException {
@@ -208,10 +190,6 @@ public class AuthenticatedPerfectLink {
         startFailureDetector();
     }
 
-    // -------------------------------------------------------------------------
-    // Public send API
-    // -------------------------------------------------------------------------
-
     public void send(Message message, ProcessId destination) {
         if (!running) {
             System.out.println("Attempted to send on closed link");
@@ -238,10 +216,6 @@ public class AuthenticatedPerfectLink {
             }
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Internal send
-    // -------------------------------------------------------------------------
 
     private void sendInternal(Message message, ProcessId destination)
             throws IOException, NoSuchAlgorithmException, InvalidKeyException, SignatureException {
@@ -290,10 +264,6 @@ public class AuthenticatedPerfectLink {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // ACK
-    // -------------------------------------------------------------------------
-
     private void sendPacket(byte[] data, ProcessId destination) throws IOException {
         DatagramPacket packet = new DatagramPacket(
                 data, data.length,
@@ -341,10 +311,6 @@ public class AuthenticatedPerfectLink {
             System.out.println("Failed to send ACK: " + e);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Receive loop
-    // -------------------------------------------------------------------------
 
     private void receiveLoop() {
         byte[] buffer = new byte[MAX_PACKET_SIZE];
@@ -400,8 +366,7 @@ public class AuthenticatedPerfectLink {
                 }
                 SecretKey symmetricKey = systemConfig.getSymmetricKeys().get(message.getSenderId());
                 if (symmetricKey == null) {
-                    // Key cleared by reset — drop the message; it will be retransmitted
-                    // once the new DH exchange completes.
+                    // Key cleared by reset, drop the message (it will be retransmitted once the new DH exchange completes)
                     System.out.println("Shared key not established yet with " + message.getSenderId() + " (key refresh in progress?)");
                     return;
                 }
@@ -434,10 +399,6 @@ public class AuthenticatedPerfectLink {
             resetLock.readLock().unlock();
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Processing loop
-    // -------------------------------------------------------------------------
 
     private void processingLoop() {
         while (running) {
@@ -479,10 +440,6 @@ public class AuthenticatedPerfectLink {
         pending.acked = true;
         innerMap.remove(senderId);
     }
-
-    // -------------------------------------------------------------------------
-    // Retransmission / failure detection / cleanup
-    // -------------------------------------------------------------------------
 
     private void startRetransmissionChecker() {
         scheduler.scheduleAtFixedRate(() -> {
@@ -585,16 +542,11 @@ public class AuthenticatedPerfectLink {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // DH helpers
-    // -------------------------------------------------------------------------
-
     public void diffieHellmanReplica() {
         System.out.println("Starting DH exchanges with other peers");
         dhManager.startExchangesWithOtherPeers();
 
         // Wait until we have symmetric keys with all alive peers (excluding self).
-        // We snapshot the target count once so it can't shift during the wait.
         int target = getAlivePeersCount();
         while (getSymmetricKeysForPeersCount() < target) {
             try { 
@@ -618,16 +570,12 @@ public class AuthenticatedPerfectLink {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Key-refresh reset  —  the only method that takes the write lock
-    // -------------------------------------------------------------------------
-
     /**
      * Clears all peer-related send/receive state so a fresh DH exchange can be
-     * performed.  Holds the write lock so that no send, receive, or retransmit
-     * operation can race with the wipe.
+     * performed.
      */
     public void resetForKeyRefresh() {
+        // write lock so that no send, receive, or retransmit operation can race with the wipe
         resetLock.writeLock().lock();
         try {
             deliveredMessages.keySet().removeIf(
@@ -657,10 +605,6 @@ public class AuthenticatedPerfectLink {
             resetLock.writeLock().unlock();
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Misc helpers
-    // -------------------------------------------------------------------------
 
     public long getNextSequenceNumber(String destinationId) {
         return nextSeqNumbers.computeIfAbsent(destinationId, k -> new AtomicLong(0)).incrementAndGet();

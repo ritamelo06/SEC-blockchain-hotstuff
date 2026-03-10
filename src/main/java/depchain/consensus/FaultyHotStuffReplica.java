@@ -68,8 +68,8 @@ public class FaultyHotStuffReplica {
      * "higherQC":                 inflate the view number in the QC included in newView msg to leader  
      * "crash":                    crash and do not send newView message                                
      * "fakeReply":                confuse client by sending a fake executed command reply
-     * "fakeProposal":             LEADER proposes a block with a command that clients never sent           DUVIDOSO
-     * "swapQC":                   LEADER sends a valid QC for a different block to swap what gets locked   DUVIDOSO
+     * "fakeProposal":             LEADER proposes a block with a command that clients never sent
+     * "swapQC":                   LEADER sends a valid QC for a different block to swap what gets locked
      * "fakeClientRequest"         replica sends a fake CLIENT_REQUEST message to all peers
     */
     private static final String[] faultTypes = {"impersonate", "higherQC", "crash", "fakeProposal", "swapQC", "fakeReply", "fakeClientRequest"};

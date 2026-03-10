@@ -178,8 +178,6 @@ public class DHManager {
 
     /**
      * Resets DH states for all peers so a fresh exchange can be started.
-     * Must be called *after* symmetric keys have been cleared in SystemConfig
-     * and *before* startExchangesWithOtherPeers() is called again.
      */
     public void resetDHStatesForPeers() {
         for (String peerId : dhStates.keySet()) {
