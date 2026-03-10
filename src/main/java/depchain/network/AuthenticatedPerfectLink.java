@@ -394,6 +394,10 @@ public class AuthenticatedPerfectLink {
                     return;
                 }
             } else {
+                if (message.getSenderId().equals(systemConfig.getLocalId())) {
+                    System.out.println("🚨 WARNING: Impersonation attempt detected: message claims to be from self, dropping.");
+                    return;
+                }
                 SecretKey symmetricKey = systemConfig.getSymmetricKeys().get(message.getSenderId());
                 if (symmetricKey == null) {
                     // Key cleared by reset — drop the message; it will be retransmitted
