@@ -28,31 +28,43 @@
 \begin{abstract}
 \sloppy
 This report describes the implementation of a Blockchain System 
-using the Basic HotStuff consensus algorithm.
+that uses the Basic HotStuff BFT consensus algorithm.
 \end{abstract}
 
 \section{Project Design}
 
 This project follows the guidelines imposed by DepChain Stage 1 Prompt \cite{ref_url1}.
-Schematically, the system is composed of the 3 main layers listed and explained below.
+Schematically, the architecture of the system is composed of 3 main layers listed and explained below.
 
 \subsection{Authenticated Perfect Links}
 In the transport layer we used UDP for data exchange. Because UDP does not offer many garantees,
 to achieve a correct and reliable system, we implemented an APL abstraction, which garantees the
 delivery of messages from one correct process to another.
-This abstraction uses sequence numbers and sends acknowledgment messages to ensure all replicas are
-progressing accordingly in time. Given this, if an acknowledgment message is not received, 
-retransmissions are attempted in intervals calculated with exponential backoff. 
-To ensure authentication, all shared messages
-use digital signatures or HMAC, depending on if there are symmetric keys available
-and/or non-repudiation is needed.
+This abstraction uses sequence numbers and sends acknowledgment messages to ensure all communications are
+being correctly sent and received. Our implementation of APL offers 3 main garantees.
+\begin{itemize}
+\item \textbf{Stubborn delivery:} If an acknowledgment message is not received in time, the sender retransmits said message with exponential backoff 
+(1000, 2000, 4000, 8000, ...\,ms) until it receives an authenticated ACK. This means that messages sent in the network survive any number of drops and delays.
+\item \textbf{Exactly-once delivery:} A \texttt{Map} structure at the receiver, organized by \texttt{MessageKey}, analyses incoming messages to check for for
+duplicates, making sure that even if a message is retransmited by the sender, it is not send to an upper layer to be re-processed by HotStuff.
+\item \textbf{Authentication and integrity:} All messages exchanged in the network must travel with an \texttt{integrityChecker} field.
+This field is result of processing the hash of the message with a key. The key can either be the private key of the sender, producing a digital signature of the message, in cases where symmetric keys haven't been established yet
+(during the DH protocol) or when non-repudiation is needed (when clients send requests) or the symmetric key between the peers communicating, producing an HMAC for the message, (for HotStuff messages and general communications).
+\end{itemize}
+Additionally, the APL abstraction also logs the most recent interactions with each process in the \texttt{lastHeartbeat} structure.
+This is useful to assess if any replica has crashed (for simplicity of testing, our implementation assumes this happens when the replica hasn't communicated in 1 minute).
+
 
 \subsubsection{Diffie Hellman Algorithm}
-As mentioned before, messages use either digital signatures or HMAC, which creates the need for public/private
-key pairs and symmetric keys, respectively. The public/private keys are assumed to have been pre-distributed
-before the beggining of the system's execution. However, the symmetric keys are generated when the replicas
-and clients are initiated. Given this, before starting the HotStuff execution, processes communicate with each
-other to generate them using the Diffie Hellman algorithm.
+The usage of digital signatures and HMAC creates the need for public/private key pairs and symmetric keys, respectively.
+The public/private keys are assumed to have been pre-distributed before the beggining of the system's execution.
+However, the symmetric keys must be generated before the algorithm messages are exchanged.
+For our implementation, when a process is initiated, it connects with the previously initiated replicas to establish a symmetric key with them. 
+As per the Diffie-Hellman algorithm, they exchange ephemeral keys to generate the symmetric keys from. This ensures Perfect Forward Secrecy because \texttt{DhState} prevents the use of the
+same ephemeral keys twice.
+To ensure further security, every 5 views (of the HotStuff algorithm) a round of the Diffie-Hellman algorithm is executed to renew the symmetric keys,
+ensuring that if an attacker discovers one of the symmetric keys it can't impersonate and meddle with the communications in the network.
+
 
 \subsection{Basic HotStuff Consensus}
 The intermediate layer of the system is where the consensus takes place.
@@ -60,12 +72,37 @@ According to the Basic HotStuff algorithm \cite{ref_url2}, the system runs with 
 \(f\) of them can be byzantine.
 Applying this, our system can work as expected with only \(2 f + 1\) correct replicas, which means that all critical
 steps of execution, including voting steps, only need a quorum \(2 f + 1\) replies from peers to proceed.
+As per the algorithm, we implemented the two roles mentioned in the source: \texttt{Leader} and \texttt{Replica}.
+The HotStuff is structured in views, where each view consists of one leader and \(3f\) replicas.
+To designate the leader for the view, each process calculates \(((\mathrm{currentView} - 1) \bmod n) + 1\) and acts accordingly to their role in the view.
+
+\subsubsection{Leader}
+The Leader monitors the 4 phases of the view. If it doesn't collect a quorum of votes for a phase it moves on to the next view.
+\begin{itemize}
+    \item \textbf{PREPARE:} collects \(2f+1\) \texttt{NEW-VIEW} messages sent by the replicas, selects the highest \texttt{highQC}, takes a client command from the queue and broadcasts a new \texttt{Block} proposal to the replicas.
+    \item \textbf{PRE-COMMIT, COMMIT, DECIDE:} waits for \(2f+1\) votes from the replicas, validates each partial signature's, aggregates them in a QC and validates it before broadcasting it as the next phase message.
+\end{itemize}
+
+\subsubsection{Replica}
+The Replica processes the phase messages sent by the leader. If it doesn't receive the required messages for a timeout period, it moves to the next view.
+\begin{itemize}
+    \item \textbf{NEW-VIEW:} sends new view messages to the leader of the new view.
+    \item \textbf{PREPARE:} checks the \texttt{safeNode} predicate for liveness and safety and (if passed) replies with a vote with a threshold partial signature.
+    \item \textbf{PRE-COMMIT and COMMIT:} advances \texttt{prepareQC} and \texttt{lockedQC}, respectively and sends the corresponding vote.
+    \item \textbf{DECIDE:} appends the block and notifies the client.
+\end{itemize}
+Between all views, all processes reset view-specific variables to allow correct processing and removes past views' messages. 
 
 \subsection{Blockchain}
+
 The application layer is where the Blockchain implementation lies. For DepChain Stage 1, this implementation is
-very simplistic and consists only of a collention of hash/block pairs. These blocks contain the hash of their parent
-in the Blockchain, the command sent by the client to append and general information about their creation in the system.
-In DepChain Stage 2, we plan on adding to this implementation to accommodate more requisitions, if necessary.
+very simplistic and consists only of a collection of hash/block pairs. Each block contains:
+\begin{itemize}
+    \item The hash of its parent in the blockchain;
+    \item The command sent by the client;
+    \item General information about their creation (view number and QC).
+\end{itemize}
+In DepChain Stage 2, we plan on adding to this implementation to accommodate more requisities, if necessary.
 
 \section{Threats and Protections}
 
