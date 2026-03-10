@@ -764,8 +764,12 @@ public class FaultyHotStuffReplica {
 
     private Block checkfakeReply(Block decidedBlock) {
         if ("fakeReply".equals(byzantineType)) {
-            System.out.println("⚡ Byzantine replica: sending fake client reply for decided block");
-            decidedBlock.setCommand(("fake_reply_for_" + new String(decidedBlock.getCommand())).getBytes());
+            byte[] originalCommand = decidedBlock.getCommand();
+            byte[] fakeCommand = ("fake_" + new String(originalCommand)).getBytes();
+            decidedBlock.setCommand(fakeCommand);
+            System.out.println("⚡ Byzantine replica: corrupting block command for client reply");
+            System.out.println("   Original: " + new String(originalCommand));
+            System.out.println("   Corrupted: " + new String(fakeCommand));
             return decidedBlock;
         }
         return decidedBlock;
@@ -773,8 +777,11 @@ public class FaultyHotStuffReplica {
 
     private byte[] checkFakeProposalFault(byte[] originalCommand) {
         if ("fakeProposal".equals(byzantineType)) {
+            byte[] fakeCommand = ("fake_command_" + new String(originalCommand)).getBytes();
             System.out.println("⚡ Byzantine leader: proposing a fake command");
-            return ("fake_command_" + System.currentTimeMillis()).getBytes();
+            System.out.println("   Original: " + new String(originalCommand));
+            System.out.println("   Fake: " + new String(fakeCommand));
+            return fakeCommand;
         }
         return originalCommand;
     }

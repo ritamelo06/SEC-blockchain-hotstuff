@@ -198,21 +198,43 @@ open_terminal() {
   esac
 }
 
-for (( i=1; i<=2*F+1; i++ )); do
-  open_terminal "Honest Replica P${i}" \
-    "mvn compile exec:java -Dexec.mainClass=depchain.consensus.HotStuffReplica -Dexec.args=\"P${i}\""
-  echo "  Honest  P${i}"
-  sleep 0.5
-done
+# --------------------------------------------------------------------------- #
+# 6. LAUNCH INSTANCES
+# --------------------------------------------------------------------------- #
 
-for (( i=0; i<F; i++ )); do
-  PEER_NUM=$(( N_HONEST + 1 + i ))
-  FAULT="${FAULTS[$i]:-crash}"
-  open_terminal "Faulty Replica P${PEER_NUM} (${FAULT})" \
-    "mvn compile exec:java -Dexec.mainClass=depchain.consensus.FaultyHotStuffReplica -Dexec.args=\"P${PEER_NUM} ${FAULT}\""
-  echo "  Faulty  P${PEER_NUM}  fault=${FAULT}"
+# swapQC
+if [[ "$F" -eq 1 && "${FAULTS[0]}" == "swapQC" ]]; then
+  echo "Fauly: swapQC"
+
+  for i in 2 3 4; do
+    open_terminal "Honest Replica P${i}" \
+      "mvn compile exec:java -Dexec.mainClass=depchain.consensus.HotStuffReplica -Dexec.args=\"P${i}\""
+    echo "  Honest  P${i}"
+    sleep 0.5
+  done
+
+  open_terminal "Faulty Replica P1 (swapQC)" \
+    "mvn compile exec:java -Dexec.mainClass=depchain.consensus.FaultyHotStuffReplica -Dexec.args=\"P1 swapQC\""
+  echo "  Faulty  P1  fault=swapQC"
   sleep 0.5
-done
+
+else
+  for (( i=1; i<=N_HONEST; i++ )); do
+    open_terminal "Honest Replica P${i}" \
+      "mvn compile exec:java -Dexec.mainClass=depchain.consensus.HotStuffReplica -Dexec.args=\"P${i}\""
+    echo "  Honest  P${i}"
+    sleep 0.5
+  done
+
+  for (( i=0; i<F; i++ )); do
+    PEER_NUM=$(( N_HONEST + 1 + i ))
+    FAULT="${FAULTS[$i]:-crash}"
+    open_terminal "Faulty Replica P${PEER_NUM} (${FAULT})" \
+      "mvn compile exec:java -Dexec.mainClass=depchain.consensus.FaultyHotStuffReplica -Dexec.args=\"P${PEER_NUM} ${FAULT}\""
+    echo "  Faulty  P${PEER_NUM}  fault=${FAULT}"
+    sleep 0.5
+  done
+fi
 
 for (( i=1; i<=N_CLIENTS; i++ )); do
   open_terminal "Client C${i}" \
