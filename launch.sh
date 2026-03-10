@@ -114,7 +114,7 @@ CONFIG_FILE="src/main/resources/demo.properties"
   echo "# General system infos"
   echo "retransmitTimeoutMs=1000"
   echo "heartbeatIntervalMs=1000"
-  echo "failureDetectionTimeoutMs=60000"
+  echo "failureDetectionTimeoutMs=20000"
 
   # ── Threshold signature keys ──────────────────────────────────────────── #
   echo ""
@@ -133,20 +133,21 @@ echo ""
 # 4. GENERATE KEYS
 # --------------------------------------------------------------------------- #
 
-nohup java -cp . depchain.crypto.ThresholdKeySetup > /dev/null 2>&1 &
-
-mkdir -p src/resource/keys
+mkdir -p src/main/resources/keys
 
 for (( i=1; i<=N; i++ )); do
-  openssl genrsa -out "src/resource/keys/privatekeyP${i}.key" 2048
-  openssl rsa -in "src/resource/keys/privatekeyP${i}.key" -pubout -out "src/resource/keys/publickeyP${i}.key"
+  openssl genrsa -out "src/main/resources/keys/privatekeyP${i}.key" 2048
+  openssl rsa -in "src/main/resources/keys/privatekeyP${i}.key" -pubout -out "src/main/resources/keys/publickeyP${i}.key"
   echo "Generated key pair P${i}"
 done
 for (( i=1; i<=N_CLIENTS; i++ )); do
-  openssl genrsa -out "src/resource/keys/privatekeyC${i}.key" 2048
-  openssl rsa -in "src/resource/keys/privatekeyC${i}.key" -pubout -out "src/resource/keys/publickeyC${i}.key"
+  openssl genrsa -out "src/main/resources/keys/privatekeyC${i}.key" 2048
+  openssl rsa -in "src/main/resources/keys/privatekeyC${i}.key" -pubout -out "src/main/resources/keys/publickeyC${i}.key"
   echo "Generated key pair C${i}"
 done
+
+mvn -q compile exec:java -Dexec.mainClass=depchain.crypto.ThresholdKeySetup
+echo "Generated threshold keys"
 
 # --------------------------------------------------------------------------- #
 # 4. DETECT WORKING TERMINAL

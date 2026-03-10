@@ -33,15 +33,14 @@ import depchain.threshsig.SigShare;
 public class FaultyHotStuffReplica {
 
     // How long a replica waits for a leader message before timing out the view.
-    private static final int VIEW_TIMEOUT_MS = 60000;
+    private static final int VIEW_TIMEOUT_MS = 20000;
 
     // How long the leader waits to collect NEW_VIEW messages before giving up.
     // Should be >= VIEW_TIMEOUT_MS so slow replicas have time to catch up.
-    private static final int NEW_VIEW_COLLECT_TIMEOUT_MS = 70000;
+    private static final int NEW_VIEW_COLLECT_TIMEOUT_MS = 30000;
 
     // How long startReplica() waits for a client command to appear in the
     // pending queue before deciding the leader's proposal is illegitimate.
-    // Increased from 2 s to accommodate slower network / client startup.
     private static final int PENDING_COMMAND_WAIT_MS = 10000;
 
     private ProcessId currentLeader;
@@ -73,8 +72,8 @@ public class FaultyHotStuffReplica {
      * "swapQC":                   LEADER sends a valid QC for a different block to swap what gets locked
      * "fakeClientRequest"         replica sends a fake CLIENT_REQUEST message to all peers
     */
-   private static final String[] faultTypes = {"impersonate", "higherQC", "crash", "fakeProposal", "swapQC", "fakeReply", "fakeClientRequest"};
-   private String byzantineType;
+    private static final String[] faultTypes = {"impersonate", "higherQC", "crash", "fakeProposal", "swapQC", "fakeReply", "fakeClientRequest"};
+    private String byzantineType;
     private String targetPeerId;   // used for impersonation fault
     
     public FaultyHotStuffReplica(String replicaId, String faultArg) {

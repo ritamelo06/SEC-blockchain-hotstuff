@@ -570,7 +570,7 @@ public class AuthenticatedPerfectLink {
     }
 
     private void cleanupDeliveredMessages() {
-        long cutoff = System.currentTimeMillis() - 60000;
+        long cutoff = System.currentTimeMillis() - 20000;
         deliveredMessages.entrySet().removeIf(entry -> entry.getValue() < cutoff);
 
         if (deliveredMessages.size() > MAX_DELIVERED_TRACK_SIZE) {

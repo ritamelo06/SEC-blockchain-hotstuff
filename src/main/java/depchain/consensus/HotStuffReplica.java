@@ -33,15 +33,14 @@ import depchain.threshsig.SigShare;
 public class HotStuffReplica {
 
     // How long a replica waits for a leader message before timing out the view.
-    private static final int VIEW_TIMEOUT_MS = 60000;
+    private static final int VIEW_TIMEOUT_MS = 20000;
 
     // How long the leader waits to collect NEW_VIEW messages before giving up.
     // Should be >= VIEW_TIMEOUT_MS so slow replicas have time to catch up.
-    private static final int NEW_VIEW_COLLECT_TIMEOUT_MS = 70000;
+    private static final int NEW_VIEW_COLLECT_TIMEOUT_MS = 30000;
 
     // How long startReplica() waits for a client command to appear in the
     // pending queue before deciding the leader's proposal is illegitimate.
-    // Increased from 2 s to accommodate slower network / client startup.
     private static final int PENDING_COMMAND_WAIT_MS = 10000;
 
     private ProcessId currentLeader;
@@ -91,7 +90,6 @@ public class HotStuffReplica {
 
     // Sentinel payload written into a block to signal "after deciding this view,
     // everyone must do a DH key refresh before starting the next view."
-    // A single unlikely byte sequence is enough — it is never a real command.
     private static final byte[] KEY_REFRESH_SENTINEL = new byte[]{
         (byte)0xDE, (byte)0xAD, (byte)0xBE, (byte)0xEF,
         (byte)0xCA, (byte)0xFE, (byte)0xBA, (byte)0xBE
@@ -108,30 +106,19 @@ public class HotStuffReplica {
             else
                 startReplica();
 
-            System.out.println("saiu do startX");
             this.currentView = getNextView();
             cleanupOldViewsStore();
         }
     }
 
-    /**
-     * Returns true if this view should be used to coordinate a key refresh.
-     * Only the leader calls this to decide what command to embed.
-     */
     private boolean isKeyRefreshView(long view) {
         return view > 1 && view % KEY_REFRESH_INTERVAL == 0;
     }
 
-    /**
-     * Performs key refresh. Called on EVERY replica after a key-refresh block
-     * is decided, so all replicas refresh at exactly the same consensus boundary.
-     */
     private void doKeyRefresh(long view) {
-        System.out.println("Coordinated key refresh after view " + view);
         long refreshStart = System.currentTimeMillis();
 
-        // Wait for any in-flight async sends (e.g. DECIDE) to complete before
-        // clearing keys.
+        // Wait for any in-flight async sends (e.g. DECIDE) to complete before clearing keys.
         try {
             Thread.sleep(500);
         } catch (InterruptedException e) {
@@ -188,10 +175,6 @@ public class HotStuffReplica {
         return systemConfig.getPeers().get("P" + leaderId);
     }
 
-    // -------------------------------------------------------------------------
-    // Leader path
-    // -------------------------------------------------------------------------
-
     private void startLeader() {
         System.out.println("Leader " + systemConfig.getLocalId() + " starting view " + currentView);
         Arrays.fill(hasVotedInPhase, false);
@@ -204,8 +187,6 @@ public class HotStuffReplica {
         getQueue(currentView - 1, MessageType.CONSENSUS_NEW_VIEW).offer(selfNewView);
 
         // --- PREPARE phase ---
-        // Use a timed wait so the leader can time out and advance rather than
-        // blocking forever when fewer than quorum replicas are alive.
         List<NewViewMessage> newViewMsgs =
                 waitForMessagesWithTimeout(MessageType.CONSENSUS_NEW_VIEW, currentView - 1,
                         NEW_VIEW_COLLECT_TIMEOUT_MS);
@@ -221,11 +202,10 @@ public class HotStuffReplica {
         final String commandSenderId;
 
         if (isKeyRefreshView(currentView)) {
-            // Inject the key-refresh sentinel — do NOT consume a real client command.
-            System.out.println("Leader injecting KEY_REFRESH sentinel at view " + currentView);
             command = KEY_REFRESH_SENTINEL;
             commandSenderId = systemConfig.getLocalId();
-        } else {
+        } 
+        else {
             PayloadMessage pendingMsg;
             try {
                 pendingMsg = pendingCommands.poll(NEW_VIEW_COLLECT_TIMEOUT_MS, TimeUnit.MILLISECONDS);
@@ -247,7 +227,7 @@ public class HotStuffReplica {
                 systemConfig.getLocalId(), currentView, curProposal, highQC);
         link.broadcast(prepareMessage);
 
-        // Leader votes to itself directly (skip the network).
+        // Leader votes to itself directly.
         VoteMessage voteMessage = new VoteMessage(systemConfig.getLocalId(), currentView,
                 MessageType.CONSENSUS_VOTE_PREPARE, prepareMessage.getProposal());
         voteMessage.setSigShare(systemConfig.getMyKeyShare().sign(voteMessage.createVoteDigest()));
@@ -327,16 +307,12 @@ public class HotStuffReplica {
         blockchain.markViewDecided(currentView);
 
         if (Arrays.equals(decidedBlock.getCommand(), KEY_REFRESH_SENTINEL)) {
-            // All replicas will see this sentinel and refresh keys together.
             doKeyRefresh(currentView);
-        } else {
+        }
+        else {
             sendClientReply(decidedBlock, decidedBlock.getClientId());
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Replica path
-    // -------------------------------------------------------------------------
 
     private void startReplica() {
         System.out.println("Replica " + systemConfig.getLocalId() + " starting view " + currentView);
@@ -358,9 +334,7 @@ public class HotStuffReplica {
         final byte[] decidedCommand = prepareMessage.getProposal().getCommand();
         final String clientThatProposed = prepareMessage.getProposal().getClientId();
 
-        // Skip the pending-queue check for the key-refresh sentinel — it is
-        // injected by the leader, not forwarded by a client, so it will never
-        // appear in any replica's pendingCommands queue.
+        // Skip the pending-queue check for the key-refresh sentinel
         if (!Arrays.equals(decidedCommand, KEY_REFRESH_SENTINEL) &&
                 !pendingCommandContains(decidedCommand, clientThatProposed, PENDING_COMMAND_WAIT_MS)) {
             System.out.println("Leader proposed a command not in our pending queue — possible Byzantine leader, ignoring");
@@ -442,9 +416,9 @@ public class HotStuffReplica {
         blockchain.markViewDecided(currentView);
 
         if (Arrays.equals(decidedBlock.getCommand(), KEY_REFRESH_SENTINEL)) {
-            // Coordinated key refresh — all replicas do this at the same decided boundary.
             doKeyRefresh(currentView);
-        } else {
+        } 
+        else {
             // Remove the decided command from the pending queue.
             Iterator<PayloadMessage> it = pendingCommands.iterator();
             while (it.hasNext()) {
@@ -459,35 +433,6 @@ public class HotStuffReplica {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Waiting helpers
-    // -------------------------------------------------------------------------
-
-    /**
-     * Collects exactly quorumSize messages, blocking indefinitely.
-     * Only used internally where a timeout wrapper is always applied instead.
-     */
-    @SuppressWarnings("unchecked")
-    private <T extends Message> List<T> waitForMessages(MessageType type, long viewNumber) {
-        List<T> messages = new ArrayList<>();
-        BlockingQueue<Message> queue = getQueue(viewNumber, type);
-
-        for (int i = 0; i < systemConfig.getQuorumSize(); i++) {
-            try {
-                messages.add((T) queue.take());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
-            }
-        }
-        return messages;
-    }
-
-    /**
-     * Collects up to quorumSize messages, returning early after {@code timeoutMs}
-     * with however many arrived.  Callers must check the returned list size.
-     */
-    @SuppressWarnings("unchecked")
     private <T extends Message> List<T> waitForMessagesWithTimeout(
             MessageType type, long viewNumber, long timeoutMs) {
 
@@ -510,10 +455,6 @@ public class HotStuffReplica {
         return messages;
     }
 
-    /**
-     * Waits for a single message of the given type for the current view,
-     * timing out after VIEW_TIMEOUT_MS.
-     */
     private Message waitForMessage(MessageType type) {
         BlockingQueue<Message> queue = getQueue(currentView, type);
         try {
@@ -523,10 +464,6 @@ public class HotStuffReplica {
             return null;
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Voting
-    // -------------------------------------------------------------------------
 
     private void sendVote(Block block, MessageType type) {
         boolean hasVoted = false;
@@ -561,10 +498,6 @@ public class HotStuffReplica {
         link.send(voteMessage, currentLeader);
     }
 
-    // -------------------------------------------------------------------------
-    // Message handlers (called from the network thread)
-    // -------------------------------------------------------------------------
-
     private void handleNewView(NewViewMessage msg, ProcessId sender) {
         if (!systemConfig.isPeer(sender.getId())) {
             System.out.println("Received NEW_VIEW from non-peer " + sender.getId());
@@ -574,9 +507,7 @@ public class HotStuffReplica {
             System.out.println("Rejected NEW_VIEW from " + msg.getSenderId() + " with invalid QC");
             return;
         }
-        // Accept NEW_VIEW for any view >= (currentView - 1) so messages
-        // that arrive slightly early (from a faster replica) are buffered
-        // rather than dropped.
+      
         long msgView = msg.getViewNumber();
         if (msgView >= currentView - 1) {
             getQueue(msgView, MessageType.CONSENSUS_NEW_VIEW).offer(msg);
@@ -586,8 +517,6 @@ public class HotStuffReplica {
     private void handlePrepare(PrepareMessage msg, ProcessId sender) {
         long msgView = msg.getViewNumber();
         ProcessId leader = getLeaderForView(msgView);
-        // Accept messages for the current view or any future view so that a
-        // slightly-ahead leader message is buffered rather than dropped.
         if (sender.equals(leader) && msgView >= currentView) {
             getQueue(msgView, MessageType.CONSENSUS_PREPARE).offer(msg);
         }
@@ -643,10 +572,6 @@ public class HotStuffReplica {
         else
             System.out.println("Received CLIENT_REQUEST from non-client " + sender.getId());
     }
-
-    // -------------------------------------------------------------------------
-    // Utility
-    // -------------------------------------------------------------------------
 
     private boolean peerSentMessage(ProcessId peer, MessageType type) {
         BlockingQueue<Message> queue = getQueue(currentView, type);
