@@ -126,8 +126,8 @@ public class HotStuffReplica {
         }
 
         systemConfig.clearSymmetricKeysForPeersOlderThan(refreshStart);
-        link.resetForKeyRefresh();
-        link.getDHManager().resetDHStatesForPeers();
+        //link.resetForKeyRefresh();
+        //link.getDHManager().resetDHStatesForPeers();
         link.diffieHellmanReplica();
         link.clearPendingMessagesForPeers();
         System.out.println("Key refresh complete after view " + view);
@@ -206,12 +206,14 @@ public class HotStuffReplica {
             commandSenderId = systemConfig.getLocalId();
         } 
         else {
-            PayloadMessage pendingMsg;
-            try {
-                pendingMsg = pendingCommands.poll(NEW_VIEW_COLLECT_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
+            PayloadMessage pendingMsg = pendingCommands.peek();
+            if (pendingMsg == null) {
+                try {
+                    pendingMsg = pendingCommands.poll(NEW_VIEW_COLLECT_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
             }
             if (pendingMsg == null) {
                 System.out.println("Leader timed out waiting for a client command, advancing view");
@@ -247,7 +249,9 @@ public class HotStuffReplica {
             System.out.println("Invalid QC obtained from prepare votes");
             return;
         }
-        blockchain.setPrepareQC(prepareQCNew);
+        if (!Arrays.equals(prepareQCNew.getBlock().getCommand(), KEY_REFRESH_SENTINEL)) {
+            blockchain.setPrepareQC(prepareQCNew);
+        }
 
         PreCommitMessage preCommitMessage = new PreCommitMessage(
                 systemConfig.getLocalId(), currentView, prepareQCNew);
@@ -272,7 +276,9 @@ public class HotStuffReplica {
             System.out.println("Invalid QC obtained from preCommit votes");
             return;
         }
-        blockchain.setLockQC(preCommitQC);
+        if (!Arrays.equals(preCommitQC.getBlock().getCommand(), KEY_REFRESH_SENTINEL)) {
+            blockchain.setLockQC(preCommitQC);
+        }
 
         CommitMessage commitMessage = new CommitMessage(
                 systemConfig.getLocalId(), currentView, preCommitQC);
@@ -303,13 +309,16 @@ public class HotStuffReplica {
         link.broadcast(decideMessage);
 
         Block decidedBlock = commitQC.getBlock();
-        blockchain.executeBlock(decidedBlock);
         blockchain.markViewDecided(currentView);
-
+        
         if (Arrays.equals(decidedBlock.getCommand(), KEY_REFRESH_SENTINEL)) {
             doKeyRefresh(currentView);
         }
         else {
+            blockchain.executeBlock(decidedBlock);
+            pendingCommands.removeIf(pm ->
+                pm.getSenderId().equals(decidedBlock.getClientId()) &&
+                Arrays.equals(pm.getPayload(), decidedBlock.getCommand()));
             sendClientReply(decidedBlock, decidedBlock.getClientId());
         }
     }
@@ -366,8 +375,9 @@ public class HotStuffReplica {
             System.out.println("PRE_COMMIT QC block hash mismatch — possible Byzantine leader");
             return;
         }
-
-        blockchain.setPrepareQC(preCommitMessage.getPrepareQC());
+        if (!Arrays.equals(decidedCommand, KEY_REFRESH_SENTINEL)) {
+            blockchain.setPrepareQC(preCommitMessage.getPrepareQC());
+        }
         sendVote(preCommitMessage.getPrepareQC().getBlock(), MessageType.CONSENSUS_VOTE_PRE_COMMIT);
 
         // --- Wait for COMMIT ---
@@ -389,7 +399,9 @@ public class HotStuffReplica {
             return;
         }
 
-        blockchain.setLockQC(commitMessage.getPreCommitQC());
+        if (!Arrays.equals(decidedCommand, KEY_REFRESH_SENTINEL)) {
+            blockchain.setLockQC(commitMessage.getPreCommitQC());
+        }
         sendVote(commitMessage.getPreCommitQC().getBlock(), MessageType.CONSENSUS_VOTE_COMMIT);
 
         // --- Wait for DECIDE ---
@@ -412,14 +424,14 @@ public class HotStuffReplica {
         }
 
         Block decidedBlock = decideMessage.getCommitQC().getBlock();
-        blockchain.executeBlock(decidedBlock);
         blockchain.markViewDecided(currentView);
-
+        
         if (Arrays.equals(decidedBlock.getCommand(), KEY_REFRESH_SENTINEL)) {
             doKeyRefresh(currentView);
         } 
         else {
             // Remove the decided command from the pending queue.
+            blockchain.executeBlock(decidedBlock);
             Iterator<PayloadMessage> it = pendingCommands.iterator();
             while (it.hasNext()) {
                 PayloadMessage pm = it.next();

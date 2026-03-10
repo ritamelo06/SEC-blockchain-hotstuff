@@ -601,6 +601,7 @@ public class AuthenticatedPerfectLink {
             }
         }
         System.out.println("DH complete with all alive peers");
+        dhManager.resetDHStatesForPeers();
     }
 
     public void diffieHellmanClient() {
@@ -645,7 +646,7 @@ public class AuthenticatedPerfectLink {
             while (outerIter.hasNext()) {
                 Map.Entry<Long, Map<String, PendingMessage>> outerEntry = outerIter.next();
                 outerEntry.getValue().keySet().removeIf(
-                        destId -> systemConfig.isPeer(destId) && !destId.equals(systemConfig.getLocalId()));
+                        destId -> systemConfig.isPeer(destId));
                 if (outerEntry.getValue().isEmpty()) outerIter.remove();
             }
         } finally {
