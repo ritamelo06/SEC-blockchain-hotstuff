@@ -68,7 +68,7 @@ public class FaultyHotStuffReplica {
      * "higherQC":                 inflate the view number in the QC included in newView msg to leader  
      * "crash":                    crash and do not send newView message                                
      * "fakeReply":                confuse client by sending a fake executed command reply
-     * "fakeProposal":             LEADER proposes a block with a command that clients never sent
+     * "fakeProposal":             LEADER proposes a block with a command that clients never sent   // TODO nao tirar DS, prepare ve se a msg é valida e n foi commited /check nonces- Isto na consensus layer  
      * "swapQC":                   LEADER sends a valid QC for a different block to swap what gets locked
      * "fakeClientRequest"         replica sends a fake CLIENT_REQUEST message to all peers
     */

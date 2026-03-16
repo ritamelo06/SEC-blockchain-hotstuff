@@ -13,7 +13,7 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-
+// TODO adicionar dup verification em nivel de aplicaçao 
 public class Client {
     private AuthenticatedPerfectLink link;
     private SystemConfig systemConfig;

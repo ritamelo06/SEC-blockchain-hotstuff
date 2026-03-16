@@ -168,10 +168,11 @@ public class SigShare implements Serializable {
 
     BigInteger w = BigInteger.valueOf(1l);
 
+    // TODO: Integrar isto no lider como tcombine (em vez de mandar o array de sigshares)
     for (int i = 0; i < k; i++) {
       w = w.multiply(sigs[i].getSig().modPow(SigShare.lambda(sigs[i].getId(), sigs, delta), n));
     }
-
+    //TODO: nÃO USAR ISTO NA VERIFICAÇÃO (USAR SÓ UMA CENA MAIS SIMPELS)
     // eprime = delta^2*4
     final BigInteger eprime = delta.multiply(delta).shiftLeft(2);
 

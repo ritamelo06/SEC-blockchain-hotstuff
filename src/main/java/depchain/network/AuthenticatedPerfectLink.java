@@ -384,7 +384,7 @@ public class AuthenticatedPerfectLink {
                     sendAck(message.getSenderId(), message.getSequenceNumber());
                 return;
             }
-
+            // TODO trocar deliveres messages
             deliveredMessages.put(key, System.currentTimeMillis());
 
             if (!(message instanceof AcknowledgmentMessage) &&

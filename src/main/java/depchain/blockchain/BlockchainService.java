@@ -19,7 +19,7 @@ public class BlockchainService {
     private final Map<String, Block> blockStore;  // hash -> Block
     private final Block genesisBlock;
     private QuorumCertificate lockedQC;
-    private QuorumCertificate prepareQC;
+    private QuorumCertificate prepareQC; //TODO: Isto devia ser uma lista que vai sendo limpada quando se dá setLockQC.
     private final Set<Long> decidedViews;
     private final SystemConfig systemConfig;
     
@@ -40,6 +40,7 @@ public class BlockchainService {
     public QuorumCertificate getPrepareQC() { return prepareQC; }
     public QuorumCertificate getLockQC() { return lockedQC; }
     public Block getGenesisBlock() { return genesisBlock; }
+    //TODO: AQUI limpar os prepareQCs que não estão ligados.
     public void setLockQC(QuorumCertificate qc) {
         if (qc != null && (lockedQC == null || qc.getViewNumber() > lockedQC.getViewNumber())) {
             this.lockedQC = qc;
